@@ -1,0 +1,7 @@
+wrangler.jsonc
+.assetsignore
+.nojekyll
+README.md
+Code.gs
+google-apps-script
+functions
