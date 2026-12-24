@@ -4,25 +4,20 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Quản Lý Thu Quỹ Câu Lạc Bộ &amp; Tiền Liên Hoan</title>
-  <link rel="stylesheet" href="./style.css?v=1.0.0">
+  <link rel="stylesheet" href="./style.css?v=2.1.0">
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
 </head>
 <body>
 
-  <!-- MÀN HÌNH ĐĂNG NHẬP & CỔNG THÀNH VIÊN TRA CỨU KHOẢN ĐÓNG VIETQR -->
+  <!-- MÀN HÌNH ĐĂNG NHẬP QUẢN TRỊ / THỦ QUỸ (TÁCH RIÊNG HOÀN TOÀN VỚI CỔNG SINH VIÊN) -->
   <div id="loginScreen" class="login-wrap">
     <div class="login-card">
       <div class="login-title">
-        <h1 id="loginClubTitle">QUỸ CÂU LẠC BỘ &amp; LIÊN HOAN</h1>
-        <p>Quản Lý Thu Quỹ CLB • Thu Tiền Liên Hoan • Thống Kê Từng Loại Quỹ • VietQR Tự Động</p>
+        <div style="display:inline-block;font-size:11px;font-weight:800;letter-spacing:0.5px;color:#1e3a8a;background:#dbeafe;padding:3px 10px;border-radius:999px;margin-bottom:8px;">🔐 CỔNG QUẢN TRỊ NỘI BỘ (ĐA CLB)</div>
+        <h1 id="loginClubTitle">QUẢN LÝ QUỸ NHIỀU CLB &amp; LIÊN HOAN</h1>
+        <p>Dành riêng cho Ban Quản trị &amp; Thủ quỹ • Cổng tra cứu sinh viên đã được tách riêng bảo mật</p>
       </div>
 
-      <div class="mode-tabs" style="margin-bottom:14px;">
-        <button type="button" id="btnPortalStaff" class="mode-tab active" onclick="switchLoginPortalView('STAFF')">🔐 Ban Quản trị / Thủ quỹ</button>
-        <button type="button" id="btnPortalMember" class="mode-tab" onclick="switchLoginPortalView('MEMBER')">🔍 Tra cứu khoản đóng &amp; QR</button>
-      </div>
-
-      <!-- Khối 1: Đăng nhập Quản trị / Thủ quỹ -->
       <div id="staffLoginPanel">
         <div class="mode-tabs">
           <button type="button" id="tabModePass" class="mode-tab active" onclick="switchLoginMode('pass')">Mật khẩu</button>
@@ -35,7 +30,7 @@
         <div id="passGroup" class="form-group">
           <label for="loginPass">Mật khẩu</label>
           <input type="password" id="loginPass" class="form-control" placeholder="Nhập mật khẩu" autocomplete="current-password" onkeydown="if(event.key==='Enter') doLoginPassword()">
-          <button type="button" class="btn btn-primary" style="margin-top:12px;width:100%;" id="btnLoginPass" onclick="doLoginPassword()">Đăng nhập</button>
+          <button type="button" class="btn btn-primary" style="margin-top:12px;width:100%;" id="btnLoginPass" onclick="doLoginPassword()">Đăng nhập Quản trị</button>
         </div>
         <div id="otpGroup" class="form-group hidden">
           <div style="display:flex;gap:8px;margin-bottom:8px;">
@@ -44,24 +39,6 @@
           </div>
           <button type="button" class="btn btn-primary" style="width:100%;" onclick="doVerifyOtp()">Xác nhận OTP</button>
         </div>
-        <div style="margin-top:12px;text-align:center;">
-          <button type="button" class="btn btn-teal btn-sm" style="width:100%;justify-content:center;" onclick="switchLoginPortalView('MEMBER')">
-            📱 Thành viên bấm vào đây để Tra cứu Quỹ CLB / Tiền Liên Hoan &amp; Quét mã QR
-          </button>
-        </div>
-      </div>
-
-      <!-- Khối 2: Thành viên tra cứu khoản cần đóng & quét VietQR -->
-      <div id="memberLookupPanel" class="hidden">
-        <div style="font-size:12.5px;color:#0f4c81;background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:9px 12px;margin-bottom:10px;line-height:1.45;">
-          Nhập <strong>Mã thành viên</strong>, <strong>Email</strong>, <strong>Họ tên</strong> hoặc <strong>Mã phiếu thu</strong> để xem các khoản Quỹ CLB / Tiền Liên Hoan chưa đóng và quét mã <strong>VietQR</strong>.
-        </div>
-        <div style="display:flex;gap:8px;margin-bottom:8px;">
-          <input type="text" id="pubInvoiceQuery" class="form-control" placeholder="Nhập Mã TV / Email / Mã phiếu..." onkeydown="if(event.key==='Enter') runPublicInvoiceLookup()">
-          <button type="button" class="btn btn-primary" id="btnPubLookup" onclick="runPublicInvoiceLookup()" style="white-space:nowrap;">Tra cứu</button>
-        </div>
-        <div id="pubLookupResultArea"></div>
-        <div id="pubQrPaymentBox" class="qr-box-card hidden"></div>
       </div>
     </div>
   </div>
@@ -76,13 +53,21 @@
           <span>Tạo đợt thu mới • Tích chọn từng nhóm cần thu • Thống kê riêng Quỹ CLB &amp; Tiền Liên Hoan • VietQR</span>
         </div>
       </div>
+      <div class="topbar-club-bar">
+        <label for="globalClubSelect">🏢 CLB đang xem:</label>
+        <select id="globalClubSelect" class="topbar-club-select" onchange="onGlobalClubChange()">
+          <option value="ALL">-- Tất cả Câu lạc bộ --</option>
+        </select>
+        <button type="button" id="btnQuickNewClub" class="btn btn-teal btn-sm" onclick="openClubModal()">+ Tạo CLB</button>
+        <button type="button" class="btn btn-outline btn-sm" style="background:rgba(255,255,255,0.92);" onclick="copyStudentPortalLink()" title="Sao chép link trang tra cứu sinh viên độc lập">🔗 Copy link SV tra cứu</button>
+      </div>
       <div class="user-box">
         <div>
           <div id="uiUserName" style="font-weight:700;"></div>
           <div id="uiUserEmail" style="font-size:11px;opacity:0.85;"></div>
         </div>
         <span id="uiUserRole" class="role-pill"></span>
-        <button type="button" class="btn btn-outline btn-sm" onclick="openChangePasswordModal()">🔒 Đổi mật khẩu</button>
+        <button type="button" class="btn btn-outline btn-sm" onclick="openChangePasswordModal()">🔒 Đổi MK</button>
         <button type="button" class="btn btn-outline btn-sm" onclick="refreshAllData()">🔄 Đồng bộ</button>
         <button type="button" class="btn btn-danger btn-sm" onclick="logout()">Thoát</button>
       </div>
@@ -92,7 +77,7 @@
       <button type="button" class="nav-btn active" data-tab="tabCampaigns" onclick="switchTab('tabCampaigns')">1. Đợt thu mới &amp; Chọn nhóm</button>
       <button type="button" class="nav-btn" data-tab="tabReceipts" onclick="switchTab('tabReceipts')">2. Phiếu thu &amp; Thanh toán</button>
       <button type="button" class="nav-btn" data-tab="tabStats" onclick="switchTab('tabStats')">3. Thống kê từng loại quỹ</button>
-      <button type="button" class="nav-btn" data-tab="tabMembers" onclick="switchTab('tabMembers')">4. Nhóm &amp; Thành viên</button>
+      <button type="button" class="nav-btn" data-tab="tabMembers" onclick="switchTab('tabMembers')">4. CLB, Nhóm &amp; Thành viên</button>
       <button type="button" class="nav-btn" data-tab="tabPaymentHistory" onclick="switchTab('tabPaymentHistory')">5. Lịch sử thanh toán</button>
       <button type="button" class="nav-btn" data-tab="tabSettings" id="navSettings" onclick="switchTab('tabSettings')">6. Cài đặt &amp; Phân quyền</button>
     </nav>
@@ -118,6 +103,10 @@
           </div>
 
           <div class="form-grid">
+            <div class="form-group">
+              <label for="campMaCLB">Câu lạc bộ *</label>
+              <select id="campMaCLB" class="form-control" onchange="onCampaignClubChange()"></select>
+            </div>
             <div class="form-group">
               <label for="campLoaiQuy">Loại quỹ thu *</label>
               <select id="campLoaiQuy" class="form-control" onchange="onCampaignFundTypeChange()">
@@ -194,6 +183,7 @@
               <thead>
                 <tr>
                   <th>Mã đợt</th>
+                  <th>Câu lạc bộ</th>
                   <th>Loại quỹ</th>
                   <th>Tên đợt thu &amp; Hạn đóng</th>
                   <th>Mức thu</th>
@@ -218,6 +208,10 @@
             <span class="card-title">Lập Phiếu Thu Lẻ (Bổ sung ngoài đợt hoặc thu trực tiếp)</span>
           </div>
           <div class="form-grid">
+            <div class="form-group">
+              <label for="recMaCLB">Câu lạc bộ *</label>
+              <select id="recMaCLB" class="form-control" onchange="onReceiptClubChange()"></select>
+            </div>
             <div class="form-group">
               <label for="recDotThu">Thuộc đợt thu (tùy chọn)</label>
               <select id="recDotThu" class="form-control" onchange="onReceiptCampaignChange()">
@@ -361,6 +355,30 @@
           <div class="fund-hero-grid" id="statsHeroGrid"></div>
         </div>
 
+        <!-- Bảng thống kê theo từng Câu lạc bộ -->
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">Thống Kê Tổng Hợp Theo Từng Câu Lạc Bộ (CLB)</span>
+            <span style="font-size:12px;color:var(--muted);">So sánh Quỹ CLB &amp; Tiền Liên Hoan giữa các CLB</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Câu lạc bộ</th>
+                  <th>Nhóm / Thành viên</th>
+                  <th>💼 Quỹ CLB (Thực thu / Còn thiếu)</th>
+                  <th>🎉 Tiền Liên Hoan (Thực thu / Còn thiếu)</th>
+                  <th>Tổng thực thu</th>
+                  <th>Tổng còn thiếu</th>
+                  <th>Tỷ lệ hoàn thành</th>
+                </tr>
+              </thead>
+              <tbody id="statsByClubBody"></tbody>
+            </table>
+          </div>
+        </div>
+
         <!-- Bảng thống kê theo từng đợt thu -->
         <div class="card">
           <div class="card-header">
@@ -376,6 +394,7 @@
               <thead>
                 <tr>
                   <th>Mã đợt</th>
+                  <th>Câu lạc bộ</th>
                   <th>Loại quỹ</th>
                   <th>Tên đợt thu</th>
                   <th>Nhóm áp dụng</th>
@@ -418,8 +437,36 @@
         </div>
       </section>
 
-      <!-- TAB 4: QUẢN LÝ NHÓM & THÀNH VIÊN CLB -->
+      <!-- TAB 4: QUẢN LÝ CÂU LẠC BỘ, NHÓM & THÀNH VIÊN -->
       <section id="tabMembers" class="tab-pane hidden">
+        <!-- Phần 0: Quản lý Danh sách Câu lạc bộ -->
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <span class="card-title">0. Danh Sách Câu Lạc Bộ (Đa CLB)</span>
+              <div style="font-size:12px;color:var(--muted);margin-top:2px;">Tạo CLB mới, cấu hình tài khoản ngân hàng riêng (tùy chọn) và lấy link tra cứu riêng cho sinh viên từng CLB</div>
+            </div>
+            <button type="button" id="btnAddClubTab4" class="btn btn-primary btn-sm" onclick="openClubModal()">+ Tạo CLB mới</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Mã CLB</th>
+                  <th>Tên Câu lạc bộ</th>
+                  <th>Chủ nhiệm</th>
+                  <th>Nhóm / Thành viên</th>
+                  <th>Tài khoản nhận quỹ</th>
+                  <th>Link SV tra cứu riêng</th>
+                  <th>Trạng thái</th>
+                  <th>Thao tác</th>
+                </tr>
+              </thead>
+              <tbody id="clubsTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+
         <!-- Phần 1: Quản lý Nhóm CLB -->
         <div class="card">
           <div class="card-header">
@@ -430,6 +477,7 @@
             <table>
               <thead>
                 <tr>
+                  <th>Câu lạc bộ</th>
                   <th>Mã nhóm</th>
                   <th>Tên nhóm / Ban</th>
                   <th>Trưởng nhóm</th>
@@ -456,9 +504,11 @@
 
           <div id="memberImportBox" class="panel-box hidden" style="background:#f0fdfa;border-color:#99f6e4;">
             <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
-              <span style="font-size:12.5px;font-weight:700;color:#0f766e;">
-                Dán từ Excel các cột: <code>Mã TV | Họ và tên | Mã Nhóm | Email | SĐT | Chức vụ</code>
-              </span>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <span style="font-size:12.5px;font-weight:700;color:#0f766e;">Nhập vào CLB:</span>
+                <select id="memberImportClub" class="form-control" style="max-width:220px;padding:5px 8px;"></select>
+                <span style="font-size:12px;color:#0f766e;">Cột Excel: <code>Mã TV | Họ và tên | Mã Nhóm | Email | SĐT | Chức vụ</code></span>
+              </div>
               <button type="button" class="btn btn-outline btn-sm" onclick="fillSampleMemberImport()">Điền mẫu thử</button>
             </div>
             <textarea id="memberImportTextarea" rows="4" class="form-control" style="font-family:monospace;font-size:12.5px;" placeholder="TV005	Hoàng Gia Bảo	CHUYEN_MON	giabao@clb.local	0901000005	Thành viên"></textarea>
@@ -484,6 +534,7 @@
             <table>
               <thead>
                 <tr>
+                  <th>CLB</th>
                   <th>Mã TV</th>
                   <th>Họ và tên</th>
                   <th>Nhóm / Ban</th>
@@ -612,11 +663,13 @@
               <input type="text" id="set_DS_USER_BAM_THANH_TOAN" class="form-control" placeholder="thuquy2@clb.local">
             </div>
             <div class="form-group" style="grid-column: span 2;">
-              <label for="set_LINK_THANH_TOAN">Link cổng thanh toán gửi trong Email</label>
-              <div style="display:flex;gap:8px;">
-                <input type="text" id="set_LINK_THANH_TOAN" class="form-control" placeholder="https://quyclb.pages.dev">
-                <button type="button" class="btn btn-outline btn-sm" onclick="fillCurrentWebAppPaymentLink()" style="white-space:nowrap;">Lấy link hiện tại</button>
+              <label for="set_LINK_THANH_TOAN">🔒 Link Cổng Tra Cứu Sinh Viên trên GitHub Pages (gửi cho SV &amp; trong Email)</label>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <input type="text" id="set_LINK_THANH_TOAN" class="form-control" style="flex:1;min-width:240px;" placeholder="https://ten-github.github.io/tra-cuu-quy-clb/">
+                <button type="button" class="btn btn-outline btn-sm" onclick="fillCurrentWebAppPaymentLink()" style="white-space:nowrap;">Kiểm tra link</button>
+                <button type="button" class="btn btn-teal btn-sm" onclick="copyStudentPortalLink()" style="white-space:nowrap;">📋 Copy link SV</button>
               </div>
+              <div style="font-size:11.5px;color:var(--muted);margin-top:4px;">Dán link GitHub Pages từ bộ mã nguồn <code>cong-tra-cuu-sv-github</code> (VD: <code>https://username.github.io/tra-cuu-quy-clb/</code>) để tách biệt hoàn toàn với Web Quản trị.</div>
             </div>
           </div>
           <div class="form-group">
@@ -673,6 +726,10 @@
             </div>
             <div class="form-group"><label for="usrMatKhau">Mật khẩu (≥ 6 ký tự)</label><input type="password" id="usrMatKhau" class="form-control" autocomplete="new-password" placeholder="Bắt buộc khi tạo mới"></div>
             <div class="form-group">
+              <label for="usrMaCLB">Phạm vi CLB quản lý (ALL = Tất cả)</label>
+              <input type="text" id="usrMaCLB" class="form-control" value="ALL" placeholder="ALL hoặc CLB_IT,CLB_VN">
+            </div>
+            <div class="form-group">
               <label for="usrTrangThai">Trạng thái</label>
               <select id="usrTrangThai" class="form-control">
                 <option value="HOAT_DONG">Hoạt động</option>
@@ -687,7 +744,7 @@
           <div class="table-wrap">
             <table>
               <thead>
-                <tr><th>Email</th><th>Họ tên</th><th>Vai trò</th><th>Trạng thái</th><th>Ngày tạo</th><th>Thao tác</th></tr>
+                <tr><th>Email</th><th>Họ tên</th><th>Vai trò</th><th>Phạm vi CLB</th><th>Trạng thái</th><th>Ngày tạo</th><th>Thao tác</th></tr>
               </thead>
               <tbody id="usersTableBody"></tbody>
             </table>
@@ -748,10 +805,40 @@
     </div>
   </div>
 
+  <!-- MODAL TẠO / SỬA CÂU LẠC BỘ (ĐA CLB) -->
+  <div id="clubModal" class="modal-backdrop">
+    <div class="modal">
+      <h3 style="color:var(--primary);margin-bottom:12px;" id="clubModalTitle">Tạo Câu Lạc Bộ Mới</h3>
+      <div class="form-grid">
+        <div class="form-group"><label for="clbMaCLB">Mã CLB (Viết liền không dấu, để trống sẽ tự tạo)</label><input type="text" id="clbMaCLB" class="form-control" placeholder="VD: CLB_IT, CLB_TRUYEN_THONG"></div>
+        <div class="form-group"><label for="clbTenCLB">Tên Câu lạc bộ *</label><input type="text" id="clbTenCLB" class="form-control" placeholder="VD: CLB Tin Học & Công Nghệ"></div>
+        <div class="form-group"><label for="clbTenVietTat">Tên viết tắt</label><input type="text" id="clbTenVietTat" class="form-control" placeholder="VD: IT"></div>
+        <div class="form-group"><label for="clbChuNhiem">Chủ nhiệm / Phụ trách</label><input type="text" id="clbChuNhiem" class="form-control" placeholder="Họ tên Chủ nhiệm"></div>
+        <div class="form-group" style="grid-column: span 2;"><label for="clbMoTa">Mô tả ngắn</label><input type="text" id="clbMoTa" class="form-control" placeholder="Mô tả hoạt động câu lạc bộ"></div>
+        <div class="form-group"><label for="clbNganHangBin">Mã BIN ngân hàng riêng (tùy chọn)</label><input type="text" id="clbNganHangBin" class="form-control" placeholder="Để trống = dùng TK chung hệ thống"></div>
+        <div class="form-group"><label for="clbNganHangTen">Tên ngân hàng riêng</label><input type="text" id="clbNganHangTen" class="form-control" placeholder="VD: Vietcombank, MB Bank..."></div>
+        <div class="form-group"><label for="clbNganHangStk">Số tài khoản riêng của CLB</label><input type="text" id="clbNganHangStk" class="form-control" placeholder="Để trống nếu thu về TK chung"></div>
+        <div class="form-group"><label for="clbNganHangChuTk">Chủ tài khoản riêng (không dấu)</label><input type="text" id="clbNganHangChuTk" class="form-control" placeholder="QUY CLB IT"></div>
+        <div class="form-group">
+          <label for="clbTrangThai">Trạng thái</label>
+          <select id="clbTrangThai" class="form-control">
+            <option value="HOAT_DONG">Đang hoạt động</option>
+            <option value="TAM_NGUNG">Ngừng hoạt động</option>
+          </select>
+        </div>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
+        <button type="button" class="btn btn-outline" onclick="closeModal('clubModal')">Hủy</button>
+        <button type="button" class="btn btn-primary" onclick="submitClubModal()">Lưu Câu lạc bộ</button>
+      </div>
+    </div>
+  </div>
+
   <!-- MODAL THÊM / SỬA NHÓM CLB -->
   <div id="groupModal" class="modal-backdrop">
     <div class="modal" style="max-width:500px;">
       <h3 style="color:var(--primary);margin-bottom:12px;" id="groupModalTitle">Thêm / Sửa Nhóm CLB</h3>
+      <div class="form-group"><label for="grpMaCLB">Thuộc Câu lạc bộ *</label><select id="grpMaCLB" class="form-control"></select></div>
       <div class="form-group"><label for="grpMaNhom">Mã nhóm (Viết liền không dấu, VD: BCN, TRUYEN_THONG) *</label><input type="text" id="grpMaNhom" class="form-control"></div>
       <div class="form-group"><label for="grpTenNhom">Tên nhóm / Ban *</label><input type="text" id="grpTenNhom" class="form-control"></div>
       <div class="form-group"><label for="grpTruongNhom">Trưởng nhóm</label><input type="text" id="grpTruongNhom" class="form-control"></div>
@@ -775,6 +862,7 @@
     <div class="modal">
       <h3 style="color:var(--primary);margin-bottom:12px;" id="memberModalTitle">Thêm / Sửa Thành Viên CLB</h3>
       <div class="form-grid">
+        <div class="form-group"><label for="memMaCLB">Thuộc Câu lạc bộ *</label><select id="memMaCLB" class="form-control" onchange="onMemberModalClubChange()"></select></div>
         <div class="form-group"><label for="memMaTV">Mã thành viên / MSSV *</label><input type="text" id="memMaTV" class="form-control"></div>
         <div class="form-group"><label for="memHoTen">Họ và tên *</label><input type="text" id="memHoTen" class="form-control"></div>
         <div class="form-group"><label for="memNhom">Nhóm / Ban *</label><select id="memNhom" class="form-control"></select></div>
@@ -839,7 +927,7 @@
 
   <div id="toast" class="toast"></div>
 
-  <script src="./config.js?v=1.0.0"></script>
-  <script src="./app.js?v=1.0.0"></script>
+  <script src="./config.js?v=2.1.0"></script>
+  <script src="./app.js?v=2.1.0"></script>
 </body>
 </html>

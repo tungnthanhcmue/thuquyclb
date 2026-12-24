@@ -3,7 +3,7 @@
  * Cách 1: Dán link Web App (.../exec) vào DEFAULT_GAS_API_URL ở dòng 6 bên dưới (hoặc trong config.js).
  * Cách 2: Đăng nhập Admin -> vào Tab 6 Cài đặt -> Mục 0 để dán link & xuất tệp app.js.
  * ========================================================================== */
-const DEFAULT_GAS_API_URL = 'https://script.google.com/macros/s/AKfycbwxT1vdsGBdqaYGopW2ux0ZVQLhABbK6RJ7aESi4C7-o1gbuCS6MlAbl509miFgCHqm5g/exec';
+const DEFAULT_GAS_API_URL = '';
 
 const TOKEN_KEY = 'CLB_FUND_SESSION_V10';
 const SNAPSHOT_CACHE_KEY = 'CLB_FUND_SNAPSHOT_V10';
@@ -45,6 +45,8 @@ let STATE = {
   todayStr: '',
   user: null,
   settings: {},
+  clubs: [],
+  selectedClub: 'ALL',
   groups: [],
   members: [],
   campaigns: [],
@@ -58,6 +60,7 @@ let STATE = {
   mailQuota: 0
 };
 
+let _CLUB_MAP = new Map();
 let _GROUP_MAP = new Map();
 let _MEMBER_MAP = new Map();
 let _CAMPAIGN_MAP = new Map();
@@ -120,13 +123,12 @@ function getInitialUrlQueryParams() {
 
 function bootApp() {
   const bootParams = getInitialUrlQueryParams();
-  if (bootParams.pay || bootParams.q) {
-    switchLoginPortalView('MEMBER');
-    const qVal = bootParams.pay || bootParams.q;
-    const inp = document.getElementById('pubInvoiceQuery');
-    if (inp) inp.value = qVal;
-    runPublicInvoiceLookup(bootParams.pay || '');
-    return;
+  if ((bootParams.pay || bootParams.q) && window.location && window.location.protocol.startsWith('http')) {
+    const portalBase = getStudentPortalBaseUrl();
+    if (portalBase && !portalBase.endsWith(window.location.pathname)) {
+      window.location.replace(portalBase + (window.location.search || ''));
+      return;
+    }
   }
   if (STATE.token) {
     refreshAllData(true);
@@ -273,16 +275,78 @@ function fundBadgeHtml(loaiQuy) {
   return '<span class="badge badge-club">💼 Quỹ CLB</span>';
 }
 
-function groupNameByCode(maNhom) {
+function clubNameByCode(maCLB) {
+  const c = _CLUB_MAP.get(maCLB);
+  return c ? c.tenCLB : (maCLB || '-');
+}
+
+function clubPillHtml(maCLB) {
+  const c = _CLUB_MAP.get(maCLB);
+  const label = c ? c.tenCLB : (maCLB || 'CLB');
+  return `<span class="club-pill">${esc(label)}</span>`;
+}
+
+function groupNameByCode(maNhom, maCLB) {
+  if (maCLB) {
+    const gScoped = _GROUP_MAP.get(maCLB + '::' + maNhom);
+    if (gScoped) return gScoped.tenNhom;
+  }
   const g = _GROUP_MAP.get(maNhom);
   return g ? g.tenNhom : (maNhom || '-');
 }
 
+function getScopedItems(list) {
+  const arr = list || [];
+  if (!STATE.selectedClub || STATE.selectedClub === 'ALL') return arr;
+  return arr.filter(x => x.maCLB === STATE.selectedClub);
+}
+
+function getDefaultActiveClubCode() {
+  if (STATE.selectedClub && STATE.selectedClub !== 'ALL') return STATE.selectedClub;
+  const active = (STATE.clubs || []).find(c => c.trangThai === 'HOAT_DONG');
+  return active ? active.maCLB : ((STATE.clubs && STATE.clubs[0]) ? STATE.clubs[0].maCLB : '');
+}
+
+function getStudentPortalBaseUrl() {
+  const configured = String((STATE.settings && STATE.settings.LINK_THANH_TOAN) || '').trim();
+  if (configured && !configured.includes('script.google.com')) return configured;
+  const cfg = (window.CLUB_CONFIG && window.CLUB_CONFIG.STUDENT_PORTAL_URL) ? String(window.CLUB_CONFIG.STUDENT_PORTAL_URL).trim() : '';
+  if (cfg) return cfg;
+  return '';
+}
+
+function copyStudentPortalLink(maCLB) {
+  const base = getStudentPortalBaseUrl();
+  if (!base) return showToast('Chưa xác định được link cổng tra cứu sinh viên. Hãy cấu hình trong Tab 6.');
+  const targetClub = maCLB || (STATE.selectedClub !== 'ALL' ? STATE.selectedClub : '');
+  const sep = base.includes('?') ? '&' : '?';
+  const url = targetClub ? `${base}${sep}clb=${encodeURIComponent(targetClub)}` : base;
+  copyTextValue(url, targetClub ? `link tra cứu SV của ${clubNameByCode(targetClub)}` : 'link cổng tra cứu sinh viên');
+}
+
+function onGlobalClubChange() {
+  const sel = document.getElementById('globalClubSelect');
+  STATE.selectedClub = sel ? (sel.value || 'ALL') : 'ALL';
+  rebuildDropdownsAndDatalists();
+  markAllTabsDirty();
+  renderTabIfDirty(_ACTIVE_TAB_ID || 'tabCampaigns');
+}
+
 function rebuildFastIndexes() {
+  _CLUB_MAP = new Map();
+  (STATE.clubs || []).forEach(c => _CLUB_MAP.set(c.maCLB, c));
   _GROUP_MAP = new Map();
-  (STATE.groups || []).forEach(g => _GROUP_MAP.set(g.maNhom, g));
+  (STATE.groups || []).forEach(g => {
+    _GROUP_MAP.set(g.maCLB + '::' + g.maNhom, g);
+    if (!_GROUP_MAP.has(g.maNhom)) _GROUP_MAP.set(g.maNhom, g);
+  });
   _MEMBER_MAP = new Map();
-  (STATE.members || []).forEach(m => _MEMBER_MAP.set(String(m.maTV || '').toUpperCase(), m));
+  (STATE.members || []).forEach(m => {
+    _MEMBER_MAP.set(m.maCLB + '::' + String(m.maTV || '').toUpperCase(), m);
+    if (!_MEMBER_MAP.has(String(m.maTV || '').toUpperCase())) {
+      _MEMBER_MAP.set(String(m.maTV || '').toUpperCase(), m);
+    }
+  });
   _CAMPAIGN_MAP = new Map();
   (STATE.campaigns || []).forEach(c => _CAMPAIGN_MAP.set(c.maDot, c));
 }
@@ -298,13 +362,8 @@ function debouncedRender(kind) {
 
 /* ================= ĐĂNG NHẬP & KHỞI TẠO DỮ LIỆU ================= */
 
-function switchLoginPortalView(viewMode) {
-  stopQrPolling();
-  const isMember = viewMode === 'MEMBER';
-  document.getElementById('btnPortalStaff').classList.toggle('active', !isMember);
-  document.getElementById('btnPortalMember').classList.toggle('active', isMember);
-  document.getElementById('staffLoginPanel').classList.toggle('hidden', isMember);
-  document.getElementById('memberLookupPanel').classList.toggle('hidden', !isMember);
+function switchLoginPortalView() {
+  // Đã tách cổng tra cứu sinh viên sang trang tra-cuu.html độc lập để tăng bảo mật.
 }
 
 function switchLoginMode(mode) {
@@ -418,6 +477,10 @@ function applyInitialDataPayload(res, saveCache = true) {
   STATE.todayStr = res.todayStr || isoToVn(todayIso());
   STATE.user = res.user || STATE.user;
   STATE.settings = res.settings || {};
+  STATE.clubs = res.clubs || [];
+  if (STATE.selectedClub !== 'ALL' && !STATE.clubs.some(c => c.maCLB === STATE.selectedClub)) {
+    STATE.selectedClub = STATE.clubs.length === 1 ? STATE.clubs[0].maCLB : 'ALL';
+  }
   STATE.groups = res.groups || [];
   STATE.members = res.members || [];
   STATE.campaigns = res.campaigns || [];
@@ -446,7 +509,7 @@ function applyInitialDataPayload(res, saveCache = true) {
     try {
       sessionStorage.setItem(SNAPSHOT_CACHE_KEY, JSON.stringify({
         todayStr: STATE.todayStr, user: STATE.user, settings: STATE.settings,
-        groups: STATE.groups, members: STATE.members, campaigns: STATE.campaigns,
+        clubs: STATE.clubs, groups: STATE.groups, members: STATE.members, campaigns: STATE.campaigns,
         receipts: STATE.receipts, paymentHistory: STATE.paymentHistory,
         users: STATE.users, securityAuditLogs: STATE.securityAuditLogs,
         bankOpenApiMeta: STATE.bankOpenApiMeta, webhookUrl: STATE.webhookUrl, mailQuota: STATE.mailQuota
@@ -480,6 +543,7 @@ function renderTabIfDirty(tabId) {
   } else if (tabId === 'tabStats') {
     renderStatsTab();
   } else if (tabId === 'tabMembers') {
+    renderClubsTable();
     renderGroupsTable();
     renderMembersTable();
   } else if (tabId === 'tabPaymentHistory') {
@@ -519,42 +583,87 @@ function applyRoleUI() {
   const canSendMail = ['admin', 'thu_quy'].includes(role);
 
   document.getElementById('navSettings').classList.toggle('hidden', !isAdmin);
+  const btnQuickClub = document.getElementById('btnQuickNewClub');
+  if (btnQuickClub) btnQuickClub.classList.toggle('hidden', !isAdmin);
+  const btnAddClub4 = document.getElementById('btnAddClubTab4');
+  if (btnAddClub4) btnAddClub4.classList.toggle('hidden', !isAdmin);
   document.getElementById('createCampaignCard').classList.toggle('hidden', !canCreateCamp);
   document.getElementById('btnBatchConfirmPay').classList.toggle('hidden', !canPay);
   document.getElementById('lblRecMarkPaidNow').classList.toggle('hidden', !canPay);
   document.getElementById('btnBatchSendPayMail').classList.toggle('hidden', !canSendMail);
 }
 
+function populateGroupSelectForClub(selectId, maCLB, keepValue) {
+  const sel = document.getElementById(selectId);
+  if (!sel) return;
+  const prev = keepValue || sel.value;
+  const activeGroups = (STATE.groups || []).filter(g => g.trangThai === 'HOAT_DONG' && (!maCLB || maCLB === 'ALL' || g.maCLB === maCLB));
+  sel.innerHTML = activeGroups.map(g =>
+    `<option value="${esc(g.maNhom)}" ${g.maNhom === prev ? 'selected' : ''}>${esc(g.tenNhom)} (${esc(g.maNhom)})</option>`
+  ).join('') || '<option value="">-- Chưa có nhóm trong CLB này --</option>';
+}
+
 function rebuildDropdownsAndDatalists() {
+  const clubs = STATE.clubs || [];
+  const activeClubs = clubs.filter(c => c.trangThai === 'HOAT_DONG');
+  const clubOpts = (activeClubs.length ? activeClubs : clubs).map(c =>
+    `<option value="${esc(c.maCLB)}">${esc(c.tenCLB)} (${esc(c.maCLB)})</option>`
+  ).join('') || '<option value="">-- Chưa có CLB --</option>';
+
+  const globalSel = document.getElementById('globalClubSelect');
+  if (globalSel) {
+    globalSel.innerHTML = (clubs.length > 1 ? '<option value="ALL">-- Tất cả Câu lạc bộ (' + clubs.length + ') --</option>' : '') +
+      clubs.map(c => `<option value="${esc(c.maCLB)}" ${c.maCLB === STATE.selectedClub ? 'selected' : ''}>${esc(c.tenCLB)} (${esc(c.maCLB)})</option>`).join('');
+    if (clubs.length === 1) STATE.selectedClub = clubs[0].maCLB;
+  }
+
+  ['campMaCLB', 'recMaCLB', 'grpMaCLB', 'memMaCLB', 'memberImportClub'].forEach(id => {
+    const sel = document.getElementById(id);
+    if (!sel) return;
+    const prev = sel.value;
+    sel.innerHTML = clubOpts;
+    const preferred = (STATE.selectedClub !== 'ALL' && clubs.some(c => c.maCLB === STATE.selectedClub))
+      ? STATE.selectedClub
+      : (clubs.some(c => c.maCLB === prev) ? prev : getDefaultActiveClubCode());
+    if (preferred) sel.value = preferred;
+  });
+
+  const scopedMembers = getScopedItems(STATE.members);
   const dl = document.getElementById('dlMembers');
   if (dl) {
-    dl.innerHTML = (STATE.members || []).map(m =>
-      `<option value="${esc(m.maTV)}">${esc(m.hoTen)} — ${esc(groupNameByCode(m.maNhom))}</option>`
+    dl.innerHTML = scopedMembers.map(m =>
+      `<option value="${esc(m.maTV)}">${esc(m.hoTen)} — ${esc(clubNameByCode(m.maCLB))} / ${esc(groupNameByCode(m.maNhom, m.maCLB))}</option>`
     ).join('');
   }
 
-  const activeGroups = (STATE.groups || []).filter(g => g.trangThai === 'HOAT_DONG');
-  const groupOptsHtml = activeGroups.map(g => `<option value="${esc(g.maNhom)}">${esc(g.tenNhom)} (${esc(g.maNhom)})</option>`).join('');
+  const recClub = document.getElementById('recMaCLB')?.value || getDefaultActiveClubCode();
+  populateGroupSelectForClub('recNhom', recClub);
+  const memClub = document.getElementById('memMaCLB')?.value || getDefaultActiveClubCode();
+  populateGroupSelectForClub('memNhom', memClub);
 
-  ['recNhom', 'memNhom'].forEach(id => {
-    const sel = document.getElementById(id);
-    if (sel) sel.innerHTML = groupOptsHtml || '<option value="">-- Chưa có nhóm --</option>';
+  const scopedGroups = getScopedItems(STATE.groups);
+  const uniqueGroupCodes = [];
+  const seenG = new Set();
+  scopedGroups.forEach(g => {
+    if (!seenG.has(g.maNhom)) { seenG.add(g.maNhom); uniqueGroupCodes.push(g); }
   });
-
   ['filterRecGroup', 'filterMemGroup'].forEach(id => {
     const sel = document.getElementById(id);
     if (!sel) return;
     const prev = sel.value || 'ALL';
     sel.innerHTML = '<option value="ALL">-- Mọi nhóm --</option>' +
-      (STATE.groups || []).map(g => `<option value="${esc(g.maNhom)}" ${g.maNhom === prev ? 'selected' : ''}>${esc(g.tenNhom)}</option>`).join('');
+      uniqueGroupCodes.map(g => `<option value="${esc(g.maNhom)}" ${g.maNhom === prev ? 'selected' : ''}>${esc(g.tenNhom)}</option>`).join('');
   });
 
-  const campOpts = (STATE.campaigns || []).map(c =>
-    `<option value="${esc(c.maDot)}">[${c.loaiQuy === 'LIEN_HOAN' ? 'Liên hoan' : 'Quỹ CLB'}] ${esc(c.tenDot)} (${esc(c.maDot)})</option>`
-  ).join('');
-
+  const scopedCampaigns = getScopedItems(STATE.campaigns);
+  const recClubCamps = (STATE.campaigns || []).filter(c => !recClub || c.maCLB === recClub);
   const recDot = document.getElementById('recDotThu');
-  if (recDot) recDot.innerHTML = '<option value="">-- Không thuộc đợt (Thu lẻ) --</option>' + campOpts;
+  if (recDot) {
+    recDot.innerHTML = '<option value="">-- Không thuộc đợt (Thu lẻ) --</option>' +
+      recClubCamps.map(c =>
+        `<option value="${esc(c.maDot)}">[${c.loaiQuy === 'LIEN_HOAN' ? 'Liên hoan' : 'Quỹ CLB'}] ${esc(c.tenDot)} (${esc(c.maDot)})</option>`
+      ).join('');
+  }
 
   ['filterRecCampaign', 'filterStatsGroupCampaign'].forEach(id => {
     const sel = document.getElementById(id);
@@ -562,10 +671,30 @@ function rebuildDropdownsAndDatalists() {
     const prev = sel.value || 'ALL';
     const allLabel = id === 'filterStatsGroupCampaign' ? '-- Tổng hợp tất cả các đợt --' : '-- Mọi đợt thu --';
     sel.innerHTML = `<option value="ALL">${allLabel}</option>` +
-      (STATE.campaigns || []).map(c =>
-        `<option value="${esc(c.maDot)}" ${c.maDot === prev ? 'selected' : ''}>[${c.loaiQuy === 'LIEN_HOAN' ? 'Liên hoan' : 'Quỹ CLB'}] ${esc(c.tenDot)}</option>`
+      scopedCampaigns.map(c =>
+        `<option value="${esc(c.maDot)}" ${c.maDot === prev ? 'selected' : ''}>[${esc(clubNameByCode(c.maCLB))}] ${esc(c.tenDot)}</option>`
       ).join('');
   });
+}
+
+function onCampaignClubChange() {
+  renderCampaignGroupPicker();
+}
+
+function onReceiptClubChange() {
+  const maCLB = document.getElementById('recMaCLB')?.value || '';
+  populateGroupSelectForClub('recNhom', maCLB);
+  const recDot = document.getElementById('recDotThu');
+  if (recDot) {
+    const camps = (STATE.campaigns || []).filter(c => !maCLB || c.maCLB === maCLB);
+    recDot.innerHTML = '<option value="">-- Không thuộc đợt (Thu lẻ) --</option>' +
+      camps.map(c => `<option value="${esc(c.maDot)}">[${c.loaiQuy === 'LIEN_HOAN' ? 'Liên hoan' : 'Quỹ CLB'}] ${esc(c.tenDot)} (${esc(c.maDot)})</option>`).join('');
+  }
+}
+
+function onMemberModalClubChange() {
+  const maCLB = document.getElementById('memMaCLB')?.value || '';
+  populateGroupSelectForClub('memNhom', maCLB);
 }
 
 /* ================= TÍNH TOÁN THỐNG KÊ TỪNG LOẠI QUỸ ================= */
@@ -659,7 +788,7 @@ function buildFundHeroCardsHtml(summary) {
 function renderQuickFundOverview() {
   const el = document.getElementById('quickFundOverviewGrid');
   if (!el) return;
-  const summary = computeFundSummary(STATE.receipts, STATE.campaigns);
+  const summary = computeFundSummary(getScopedItems(STATE.receipts), getScopedItems(STATE.campaigns));
   el.innerHTML = buildFundHeroCardsHtml(summary);
 }
 
@@ -672,11 +801,13 @@ function onCampaignFundTypeChange() {
   updateCampaignGroupEstimate();
 }
 
-function getActiveMemberCountByGroup() {
+function getActiveMemberCountByGroup(maCLB) {
   const counts = {};
   (STATE.members || []).forEach(m => {
     if (m.trangThai !== 'DANG_HOAT_DONG') return;
+    if (maCLB && m.maCLB !== maCLB) return;
     counts[m.maNhom] = (counts[m.maNhom] || 0) + 1;
+    counts[m.maCLB + '::' + m.maNhom] = (counts[m.maCLB + '::' + m.maNhom] || 0) + 1;
   });
   return counts;
 }
@@ -684,11 +815,12 @@ function getActiveMemberCountByGroup() {
 function renderCampaignGroupPicker() {
   const grid = document.getElementById('campGroupPickerGrid');
   if (!grid) return;
-  const activeGroups = (STATE.groups || []).filter(g => g.trangThai === 'HOAT_DONG');
-  const counts = getActiveMemberCountByGroup();
+  const maCLB = document.getElementById('campMaCLB')?.value || getDefaultActiveClubCode();
+  const activeGroups = (STATE.groups || []).filter(g => g.trangThai === 'HOAT_DONG' && (!maCLB || g.maCLB === maCLB));
+  const counts = getActiveMemberCountByGroup(maCLB);
 
   if (!activeGroups.length) {
-    grid.innerHTML = '<div style="font-size:12.5px;color:var(--muted);">Chưa có nhóm CLB nào. Hãy sang Tab 4 để thêm nhóm.</div>';
+    grid.innerHTML = '<div style="font-size:12.5px;color:var(--muted);">CLB này chưa có nhóm nào. Hãy sang Tab 4 để thêm nhóm cho CLB.</div>';
     updateCampaignGroupEstimate();
     return;
   }
@@ -724,7 +856,8 @@ function toggleAllCampGroups(checked) {
 }
 
 function updateCampaignGroupEstimate() {
-  const counts = getActiveMemberCountByGroup();
+  const maCLB = document.getElementById('campMaCLB')?.value || getDefaultActiveClubCode();
+  const counts = getActiveMemberCountByGroup(maCLB);
   const unitPrice = Math.max(0, Number(document.getElementById('campSoTien')?.value || 0));
   let grpCount = 0;
   let memCount = 0;
@@ -749,6 +882,8 @@ function resetCampaignForm() {
 }
 
 async function submitCreateCampaign() {
+  const maCLB = document.getElementById('campMaCLB').value;
+  if (!maCLB) return showToast('Vui lòng chọn Câu lạc bộ cần thu.');
   const loaiQuy = document.getElementById('campLoaiQuy').value;
   const tenDot = document.getElementById('campTenDot').value.trim();
   const soTienMacDinh = Number(document.getElementById('campSoTien').value || 0);
@@ -765,7 +900,7 @@ async function submitCreateCampaign() {
   btn.disabled = true;
   try {
     const res = await apiCall('createCampaign', {
-      loaiQuy, tenDot, soTienMacDinh, nhomApDung, hanDong, moTa, autoGenerateReceipts
+      maCLB, loaiQuy, tenDot, soTienMacDinh, nhomApDung, hanDong, moTa, autoGenerateReceipts
     });
     showToast(res.message);
     if (res.ok) {
@@ -803,7 +938,7 @@ function renderCampaignsTable() {
     }
   });
 
-  const filtered = (STATE.campaigns || []).filter(c => {
+  const filtered = getScopedItems(STATE.campaigns).filter(c => {
     if (fundFilter !== 'ALL' && c.loaiQuy !== fundFilter) return false;
     if (statusFilter !== 'ALL' && c.trangThai !== statusFilter) return false;
     return true;
@@ -811,20 +946,21 @@ function renderCampaignsTable() {
 
   const tbody = document.getElementById('campaignsTableBody');
   if (!filtered.length) {
-    tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;color:var(--muted);padding:20px;">Chưa có đợt thu nào khớp bộ lọc. Hãy tạo đợt thu mới ở phía trên.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="10" style="text-align:center;color:var(--muted);padding:20px;">Chưa có đợt thu nào khớp bộ lọc. Hãy tạo đợt thu mới ở phía trên.</td></tr>';
     return;
   }
 
   tbody.innerHTML = filtered.map(c => {
     const st = recByCamp[c.maDot] || { total: 0, paid: 0, totalCnt: 0, paidCnt: 0 };
     const pct = st.totalCnt > 0 ? Math.round((st.paidCnt / st.totalCnt) * 100) : 0;
-    const grpBadges = (c.nhomApDung || []).map(g => `<span class="badge badge-group" style="margin:2px;">${esc(groupNameByCode(g))}</span>`).join(' ');
+    const grpBadges = (c.nhomApDung || []).map(g => `<span class="badge badge-group" style="margin:2px;">${esc(groupNameByCode(g, c.maCLB))}</span>`).join(' ');
     const isClosed = c.trangThai === 'DA_DONG';
     const barCls = c.loaiQuy === 'LIEN_HOAN' ? 'party' : 'club';
 
     return `
       <tr>
         <td><strong>${esc(c.maDot)}</strong></td>
+        <td>${clubPillHtml(c.maCLB)}</td>
         <td>${fundBadgeHtml(c.loaiQuy)}</td>
         <td>
           <div style="font-weight:700;">${esc(c.tenDot)}</div>
@@ -861,9 +997,9 @@ function openGenGroupReceiptsModal(maDot) {
   document.getElementById('genModalTitle').textContent = `Sinh bổ sung phiếu thu — ${c.tenDot} (${maDot})`;
   document.getElementById('genModalSoTien').value = c.soTienMacDinh;
 
-  const counts = getActiveMemberCountByGroup();
+  const counts = getActiveMemberCountByGroup(c.maCLB);
   const appliedSet = new Set(c.nhomApDung || []);
-  const activeGroups = (STATE.groups || []).filter(g => g.trangThai === 'HOAT_DONG');
+  const activeGroups = (STATE.groups || []).filter(g => g.trangThai === 'HOAT_DONG' && g.maCLB === c.maCLB);
 
   document.getElementById('genModalGroupGrid').innerHTML = activeGroups.map(g => {
     const isChecked = appliedSet.has(g.maNhom);
@@ -987,6 +1123,7 @@ function resetReceiptForm() {
 
 async function submitCreateReceipt() {
   const payload = {
+    maCLB: document.getElementById('recMaCLB').value,
     maDot: document.getElementById('recDotThu').value,
     loaiQuy: document.getElementById('recLoaiQuy').value,
     maTV: document.getElementById('recMaTV').value.trim(),
@@ -1027,7 +1164,7 @@ function getFilteredReceipts() {
   const group = document.getElementById('filterRecGroup')?.value || 'ALL';
   const status = document.getElementById('filterRecStatus')?.value || 'ALL';
 
-  return (STATE.receipts || []).filter(r => {
+  return getScopedItems(STATE.receipts).filter(r => {
     if (fundType !== 'ALL' && r.loaiQuy !== fundType) return false;
     if (camp !== 'ALL' && r.maDot !== camp) return false;
     if (group !== 'ALL' && r.maNhom !== group) return false;
@@ -1244,14 +1381,58 @@ async function runManualBankOpenApiSync() {
 /* ================= TAB 3: THỐNG KÊ TỪNG LOẠI QUỸ ================= */
 
 function renderStatsTab() {
-  const summary = computeFundSummary(STATE.receipts, STATE.campaigns);
+  const scopedReceiptsAll = getScopedItems(STATE.receipts);
+  const scopedCampaignsAll = getScopedItems(STATE.campaigns);
+  const summary = computeFundSummary(scopedReceiptsAll, scopedCampaignsAll);
   document.getElementById('statsHeroGrid').innerHTML = buildFundHeroCardsHtml(summary);
+
+  // Bảng 0: Thống kê tổng hợp theo từng Câu lạc bộ
+  const tbodyClub = document.getElementById('statsByClubBody');
+  if (tbodyClub) {
+    const clubsToShow = STATE.selectedClub === 'ALL' ? (STATE.clubs || []) : (STATE.clubs || []).filter(c => c.maCLB === STATE.selectedClub);
+    if (!clubsToShow.length) {
+      tbodyClub.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:16px;">Chưa có câu lạc bộ nào.</td></tr>';
+    } else {
+      tbodyClub.innerHTML = clubsToShow.map(clb => {
+        const grpCnt = (STATE.groups || []).filter(g => g.maCLB === clb.maCLB && g.trangThai === 'HOAT_DONG').length;
+        const memCnt = (STATE.members || []).filter(m => m.maCLB === clb.maCLB && m.trangThai === 'DANG_HOAT_DONG').length;
+        const cRecs = (STATE.receipts || []).filter(r => r.maCLB === clb.maCLB);
+        let qPaid = 0, qPend = 0, pPaid = 0, pPend = 0;
+        cRecs.forEach(r => {
+          const amt = Number(r.soTien) || 0;
+          if (r.loaiQuy === 'LIEN_HOAN') {
+            if (r.trangThai === 'DA_THANH_TOAN') pPaid += amt; else pPend += amt;
+          } else {
+            if (r.trangThai === 'DA_THANH_TOAN') qPaid += amt; else qPend += amt;
+          }
+        });
+        const totPaid = qPaid + pPaid;
+        const totPend = qPend + pPend;
+        const totAll = totPaid + totPend;
+        const pct = totAll > 0 ? Math.round((totPaid / totAll) * 100) : 0;
+        return `
+          <tr>
+            <td><strong>${esc(clb.tenCLB)}</strong><div style="font-size:11px;color:var(--muted);">${esc(clb.maCLB)}</div></td>
+            <td><strong>${grpCnt}</strong> nhóm • <strong>${memCnt}</strong> TV</td>
+            <td><span style="color:var(--club);font-weight:700;">${formatMoney(qPaid)}</span> / <span style="color:var(--danger);">${formatMoney(qPend)}</span></td>
+            <td><span style="color:var(--party);font-weight:700;">${formatMoney(pPaid)}</span> / <span style="color:var(--danger);">${formatMoney(pPend)}</span></td>
+            <td style="font-weight:800;color:var(--success);">${formatMoney(totPaid)}</td>
+            <td style="font-weight:700;color:${totPend > 0 ? 'var(--danger)' : 'var(--muted)'};">${formatMoney(totPend)}</td>
+            <td style="min-width:120px;">
+              <div style="font-size:11.5px;font-weight:700;margin-bottom:3px;">${pct}%</div>
+              <div class="progress-track"><div class="progress-fill club" style="width:${pct}%;"></div></div>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+  }
 
   // Bảng 1: Thống kê theo từng đợt thu
   const fundFilter = document.getElementById('filterStatsFundType').value;
-  const camps = (STATE.campaigns || []).filter(c => fundFilter === 'ALL' || c.loaiQuy === fundFilter);
+  const camps = scopedCampaignsAll.filter(c => fundFilter === 'ALL' || c.loaiQuy === fundFilter);
   const campRecs = {};
-  (STATE.receipts || []).forEach(r => {
+  scopedReceiptsAll.forEach(r => {
     const key = r.maDot || '__LE_' + r.loaiQuy;
     if (!campRecs[key]) campRecs[key] = { total: 0, paid: 0, pending: 0, totalCnt: 0, paidCnt: 0 };
     const b = campRecs[key];
@@ -1264,16 +1445,17 @@ function renderStatsTab() {
 
   const tbodyCamp = document.getElementById('statsByCampaignBody');
   if (!camps.length) {
-    tbodyCamp.innerHTML = '<tr><td colspan="9" style="text-align:center;color:var(--muted);padding:18px;">Chưa có đợt thu nào để thống kê.</td></tr>';
+    tbodyCamp.innerHTML = '<tr><td colspan="10" style="text-align:center;color:var(--muted);padding:18px;">Chưa có đợt thu nào để thống kê.</td></tr>';
   } else {
     tbodyCamp.innerHTML = camps.map(c => {
       const st = campRecs[c.maDot] || { total: 0, paid: 0, pending: 0, totalCnt: 0, paidCnt: 0 };
       const pct = st.total > 0 ? Math.round((st.paid / st.total) * 100) : 0;
-      const grps = (c.nhomApDung || []).map(g => groupNameByCode(g)).join(', ');
+      const grps = (c.nhomApDung || []).map(g => groupNameByCode(g, c.maCLB)).join(', ');
       const barCls = c.loaiQuy === 'LIEN_HOAN' ? 'party' : 'club';
       return `
         <tr>
           <td><strong>${esc(c.maDot)}</strong></td>
+          <td>${clubPillHtml(c.maCLB)}</td>
           <td>${fundBadgeHtml(c.loaiQuy)}</td>
           <td style="font-weight:600;">${esc(c.tenDot)}</td>
           <td style="font-size:12px;color:var(--muted);">${esc(grps || '-')}</td>
@@ -1292,7 +1474,7 @@ function renderStatsTab() {
 
   // Bảng 2: Thống kê theo từng nhóm CLB
   const selCamp = document.getElementById('filterStatsGroupCampaign').value;
-  const scopedReceipts = (STATE.receipts || []).filter(r => selCamp === 'ALL' || r.maDot === selCamp);
+  const scopedReceipts = scopedReceiptsAll.filter(r => selCamp === 'ALL' || r.maDot === selCamp);
   const memCounts = getActiveMemberCountByGroup();
   const grpStats = {};
 
@@ -1417,26 +1599,132 @@ function exportReceiptsCsv() {
 
 /* ================= TAB 4: NHÓM & THÀNH VIÊN CLB ================= */
 
+function renderClubsTable() {
+  const tbody = document.getElementById('clubsTableBody');
+  if (!tbody) return;
+  const isAdmin = STATE.user && STATE.user.vaiTro === 'admin';
+  const clubs = STATE.clubs || [];
+  if (!clubs.length) {
+    tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:18px;">Chưa có câu lạc bộ nào. Hãy bấm "+ Tạo CLB mới".</td></tr>';
+    return;
+  }
+  tbody.innerHTML = clubs.map(c => {
+    const grpCnt = (STATE.groups || []).filter(g => g.maCLB === c.maCLB && g.trangThai === 'HOAT_DONG').length;
+    const memCnt = (STATE.members || []).filter(m => m.maCLB === c.maCLB && m.trangThai === 'DANG_HOAT_DONG').length;
+    const bankLabel = c.nganHangStk
+      ? `<strong>${esc(c.nganHangTen || 'NH')}</strong>: ${esc(c.nganHangStk)}`
+      : '<span style="color:var(--muted);">Dùng TK chung hệ thống</span>';
+    return `
+      <tr>
+        <td><strong>${esc(c.maCLB)}</strong></td>
+        <td><div style="font-weight:700;color:var(--primary);">${esc(c.tenCLB)}</div><div style="font-size:11.5px;color:var(--muted);">${esc(c.moTa || '')}</div></td>
+        <td>${esc(c.chuNhiem || '-')}</td>
+        <td><strong>${grpCnt}</strong> nhóm • <strong>${memCnt}</strong> TV</td>
+        <td style="font-size:12px;">${bankLabel}</td>
+        <td>
+          <button type="button" class="btn btn-teal btn-sm" onclick="copyStudentPortalLink('${esc(c.maCLB)}')">🔗 Copy link SV</button>
+        </td>
+        <td><span class="badge ${c.trangThai === 'HOAT_DONG' ? 'badge-paid' : 'badge-unpaid'}">${c.trangThai === 'HOAT_DONG' ? 'Hoạt động' : 'Ngừng'}</span></td>
+        <td style="white-space:nowrap;">
+          ${isAdmin ? `<button type="button" class="btn btn-outline btn-sm" onclick="editClub('${esc(c.maCLB)}')">Sửa</button> ` : ''}
+          ${isAdmin ? `<button type="button" class="btn btn-danger btn-sm" onclick="removeClub('${esc(c.maCLB)}')">Xóa</button>` : ''}
+        </td>
+      </tr>
+    `;
+  }).join('');
+}
+
+function openClubModal() {
+  document.getElementById('clubModalTitle').textContent = 'Tạo Câu Lạc Bộ Mới';
+  ['clbMaCLB', 'clbTenCLB', 'clbTenVietTat', 'clbChuNhiem', 'clbMoTa', 'clbNganHangBin', 'clbNganHangTen', 'clbNganHangStk', 'clbNganHangChuTk'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.value = '';
+  });
+  document.getElementById('clbMaCLB').readOnly = false;
+  document.getElementById('clbTrangThai').value = 'HOAT_DONG';
+  document.getElementById('clubModal').classList.add('show');
+}
+
+function editClub(maCLB) {
+  const c = _CLUB_MAP.get(maCLB);
+  if (!c) return;
+  document.getElementById('clubModalTitle').textContent = 'Cập nhật CLB: ' + c.tenCLB;
+  document.getElementById('clbMaCLB').value = c.maCLB;
+  document.getElementById('clbMaCLB').readOnly = true;
+  document.getElementById('clbTenCLB').value = c.tenCLB || '';
+  document.getElementById('clbTenVietTat').value = c.tenVietTat || '';
+  document.getElementById('clbChuNhiem').value = c.chuNhiem || '';
+  document.getElementById('clbMoTa').value = c.moTa || '';
+  document.getElementById('clbNganHangBin').value = c.nganHangBin || '';
+  document.getElementById('clbNganHangTen').value = c.nganHangTen || '';
+  document.getElementById('clbNganHangStk').value = c.nganHangStk || '';
+  document.getElementById('clbNganHangChuTk').value = c.nganHangChuTk || '';
+  document.getElementById('clbTrangThai').value = c.trangThai || 'HOAT_DONG';
+  document.getElementById('clubModal').classList.add('show');
+}
+
+async function submitClubModal() {
+  const res = await apiCall('saveClub', {
+    maCLB: document.getElementById('clbMaCLB').value.trim(),
+    tenCLB: document.getElementById('clbTenCLB').value.trim(),
+    tenVietTat: document.getElementById('clbTenVietTat').value.trim(),
+    chuNhiem: document.getElementById('clbChuNhiem').value.trim(),
+    moTa: document.getElementById('clbMoTa').value.trim(),
+    nganHangBin: document.getElementById('clbNganHangBin').value.trim(),
+    nganHangTen: document.getElementById('clbNganHangTen').value.trim(),
+    nganHangStk: document.getElementById('clbNganHangStk').value.trim(),
+    nganHangChuTk: document.getElementById('clbNganHangChuTk').value.trim(),
+    trangThai: document.getElementById('clbTrangThai').value
+  });
+  showToast(res.message);
+  if (res.ok) {
+    STATE.clubs = res.clubs;
+    if (res.groups) STATE.groups = res.groups;
+    rebuildFastIndexes();
+    rebuildDropdownsAndDatalists();
+    closeModal('clubModal');
+    markAllTabsDirty();
+    renderTabIfDirty(_ACTIVE_TAB_ID || 'tabMembers');
+  }
+}
+
+async function removeClub(maCLB) {
+  const ok = await openConfirmModal('Xóa Câu lạc bộ ' + clubNameByCode(maCLB) + ' (' + maCLB + ')?');
+  if (!ok) return;
+  const res = await apiCall('deleteClub', { maCLB });
+  showToast(res.message);
+  if (res.ok) {
+    STATE.clubs = res.clubs;
+    if (STATE.selectedClub === maCLB) STATE.selectedClub = 'ALL';
+    rebuildFastIndexes();
+    rebuildDropdownsAndDatalists();
+    markAllTabsDirty();
+    renderTabIfDirty('tabMembers');
+  }
+}
+
 function renderGroupsTable() {
   const counts = getActiveMemberCountByGroup();
   const isAdmin = STATE.user && STATE.user.vaiTro === 'admin';
   const canEdit = STATE.user && ['admin', 'thu_quy', 'truong_nhom'].includes(STATE.user.vaiTro);
   const tbody = document.getElementById('groupsTableBody');
-  if (!(STATE.groups || []).length) {
-    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:18px;">Chưa có nhóm nào.</td></tr>';
+  const scopedGroups = getScopedItems(STATE.groups);
+  if (!scopedGroups.length) {
+    tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:18px;">Chưa có nhóm nào trong CLB này.</td></tr>';
     return;
   }
-  tbody.innerHTML = STATE.groups.map(g => `
+  tbody.innerHTML = scopedGroups.map(g => `
     <tr>
+      <td>${clubPillHtml(g.maCLB)}</td>
       <td><strong>${esc(g.maNhom)}</strong></td>
       <td style="font-weight:700;color:var(--primary);">${esc(g.tenNhom)}</td>
       <td>${esc(g.truongNhom || '-')}</td>
-      <td><strong>${counts[g.maNhom] || 0}</strong> TV</td>
+      <td><strong>${counts[g.maCLB + '::' + g.maNhom] || 0}</strong> TV</td>
       <td style="font-size:12px;color:var(--muted);">${esc(g.moTa || '-')}</td>
       <td><span class="badge ${g.trangThai === 'HOAT_DONG' ? 'badge-paid' : 'badge-unpaid'}">${g.trangThai === 'HOAT_DONG' ? 'Hoạt động' : 'Tạm ngưng'}</span></td>
       <td style="white-space:nowrap;">
-        ${canEdit ? `<button type="button" class="btn btn-outline btn-sm" onclick="editGroup('${esc(g.maNhom)}')">Sửa</button> ` : ''}
-        ${isAdmin ? `<button type="button" class="btn btn-danger btn-sm" onclick="removeGroup('${esc(g.maNhom)}')">Xóa</button>` : ''}
+        ${canEdit ? `<button type="button" class="btn btn-outline btn-sm" onclick="editGroup('${esc(g.maNhom)}', '${esc(g.maCLB)}')">Sửa</button> ` : ''}
+        ${isAdmin ? `<button type="button" class="btn btn-danger btn-sm" onclick="removeGroup('${esc(g.maNhom)}', '${esc(g.maCLB)}')">Xóa</button>` : ''}
       </td>
     </tr>
   `).join('');
@@ -1444,6 +1732,11 @@ function renderGroupsTable() {
 
 function openGroupModal() {
   document.getElementById('groupModalTitle').textContent = 'Thêm Nhóm / Ban Mới';
+  const grpClub = document.getElementById('grpMaCLB');
+  if (grpClub) {
+    grpClub.disabled = false;
+    grpClub.value = getDefaultActiveClubCode();
+  }
   document.getElementById('grpMaNhom').value = '';
   document.getElementById('grpMaNhom').readOnly = false;
   document.getElementById('grpTenNhom').value = '';
@@ -1453,10 +1746,12 @@ function openGroupModal() {
   document.getElementById('groupModal').classList.add('show');
 }
 
-function editGroup(maNhom) {
-  const g = _GROUP_MAP.get(maNhom);
+function editGroup(maNhom, maCLB) {
+  const g = _GROUP_MAP.get((maCLB ? maCLB + '::' : '') + maNhom) || _GROUP_MAP.get(maNhom);
   if (!g) return;
   document.getElementById('groupModalTitle').textContent = 'Cập nhật Nhóm ' + g.tenNhom;
+  const grpClub = document.getElementById('grpMaCLB');
+  if (grpClub) { grpClub.value = g.maCLB; grpClub.disabled = true; }
   document.getElementById('grpMaNhom').value = g.maNhom;
   document.getElementById('grpMaNhom').readOnly = true;
   document.getElementById('grpTenNhom').value = g.tenNhom;
@@ -1468,6 +1763,7 @@ function editGroup(maNhom) {
 
 async function submitGroupModal() {
   const res = await apiCall('saveGroup', {
+    maCLB: document.getElementById('grpMaCLB').value,
     maNhom: document.getElementById('grpMaNhom').value.trim(),
     tenNhom: document.getElementById('grpTenNhom').value.trim(),
     truongNhom: document.getElementById('grpTruongNhom').value.trim(),
@@ -1485,10 +1781,10 @@ async function submitGroupModal() {
   }
 }
 
-async function removeGroup(maNhom) {
+async function removeGroup(maNhom, maCLB) {
   const ok = await openConfirmModal('Xóa nhóm ' + maNhom + '?');
   if (!ok) return;
-  const res = await apiCall('deleteGroup', { maNhom });
+  const res = await apiCall('deleteGroup', { maNhom, maCLB });
   showToast(res.message);
   if (res.ok) {
     STATE.groups = res.groups;
@@ -1506,11 +1802,11 @@ function renderMembersTable() {
   const canEdit = STATE.user && ['admin', 'thu_quy', 'truong_nhom'].includes(STATE.user.vaiTro);
   const canDel = STATE.user && ['admin', 'thu_quy'].includes(STATE.user.vaiTro);
 
-  const filtered = (STATE.members || []).filter(m => {
+  const filtered = getScopedItems(STATE.members).filter(m => {
     if (grp !== 'ALL' && m.maNhom !== grp) return false;
     if (st !== 'ALL' && m.trangThai !== st) return false;
     if (q) {
-      const hay = [m.maTV, m.hoTen, m.email, m.soDienThoai, m.chucVu, groupNameByCode(m.maNhom)].join(' ').toLowerCase();
+      const hay = [m.maTV, m.hoTen, m.email, m.soDienThoai, m.chucVu, clubNameByCode(m.maCLB), groupNameByCode(m.maNhom, m.maCLB)].join(' ').toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -1518,22 +1814,23 @@ function renderMembersTable() {
 
   const tbody = document.getElementById('membersTableBody');
   if (!filtered.length) {
-    tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:18px;">Chưa có thành viên nào khớp bộ lọc.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;color:var(--muted);padding:18px;">Chưa có thành viên nào khớp bộ lọc.</td></tr>';
     return;
   }
 
   tbody.innerHTML = filtered.map(m => `
     <tr>
+      <td>${clubPillHtml(m.maCLB)}</td>
       <td><strong>${esc(m.maTV)}</strong></td>
       <td style="font-weight:600;">${esc(m.hoTen)}</td>
-      <td><span class="badge badge-group">${esc(groupNameByCode(m.maNhom))}</span></td>
+      <td><span class="badge badge-group">${esc(groupNameByCode(m.maNhom, m.maCLB))}</span></td>
       <td>${esc(m.chucVu || 'Thành viên')}</td>
       <td style="font-size:12px;">${esc(m.email || '-')}</td>
       <td>${esc(m.soDienThoai || '-')}</td>
       <td><span class="badge ${m.trangThai === 'DANG_HOAT_DONG' ? 'badge-paid' : 'badge-unpaid'}">${m.trangThai === 'DANG_HOAT_DONG' ? 'Hoạt động' : 'Tạm nghỉ'}</span></td>
       <td style="white-space:nowrap;">
-        ${canEdit ? `<button type="button" class="btn btn-outline btn-sm" onclick="editMember('${esc(m.maTV)}')">Sửa</button> ` : ''}
-        ${canDel ? `<button type="button" class="btn btn-danger btn-sm" onclick="removeMember('${esc(m.maTV)}')">Xóa</button>` : ''}
+        ${canEdit ? `<button type="button" class="btn btn-outline btn-sm" onclick="editMember('${esc(m.maTV)}', '${esc(m.maCLB)}')">Sửa</button> ` : ''}
+        ${canDel ? `<button type="button" class="btn btn-danger btn-sm" onclick="removeMember('${esc(m.maTV)}', '${esc(m.maCLB)}')">Xóa</button>` : ''}
       </td>
     </tr>
   `).join('');
@@ -1541,16 +1838,28 @@ function renderMembersTable() {
 
 function openMemberModal() {
   document.getElementById('memberModalTitle').textContent = 'Thêm Thành Viên Mới';
+  const memClub = document.getElementById('memMaCLB');
+  if (memClub) {
+    memClub.disabled = false;
+    memClub.value = getDefaultActiveClubCode();
+    populateGroupSelectForClub('memNhom', memClub.value);
+  }
   ['memMaTV', 'memHoTen', 'memChucVu', 'memEmail', 'memSdt', 'memGhiChu'].forEach(id => { document.getElementById(id).value = ''; });
   document.getElementById('memMaTV').readOnly = false;
   document.getElementById('memTrangThai').value = 'DANG_HOAT_DONG';
   document.getElementById('memberModal').classList.add('show');
 }
 
-function editMember(maTV) {
-  const m = _MEMBER_MAP.get(String(maTV).toUpperCase());
+function editMember(maTV, maCLB) {
+  const m = _MEMBER_MAP.get((maCLB ? maCLB + '::' : '') + String(maTV).toUpperCase()) || _MEMBER_MAP.get(String(maTV).toUpperCase());
   if (!m) return;
   document.getElementById('memberModalTitle').textContent = 'Cập nhật Thành Viên ' + m.hoTen;
+  const memClub = document.getElementById('memMaCLB');
+  if (memClub) {
+    memClub.value = m.maCLB;
+    memClub.disabled = true;
+    populateGroupSelectForClub('memNhom', m.maCLB, m.maNhom);
+  }
   document.getElementById('memMaTV').value = m.maTV;
   document.getElementById('memMaTV').readOnly = true;
   document.getElementById('memHoTen').value = m.hoTen;
@@ -1565,6 +1874,7 @@ function editMember(maTV) {
 
 async function submitMemberModal() {
   const res = await apiCall('saveMember', {
+    maCLB: document.getElementById('memMaCLB').value,
     maTV: document.getElementById('memMaTV').value.trim(),
     hoTen: document.getElementById('memHoTen').value.trim(),
     maNhom: document.getElementById('memNhom').value,
@@ -1585,10 +1895,10 @@ async function submitMemberModal() {
   }
 }
 
-async function removeMember(maTV) {
+async function removeMember(maTV, maCLB) {
   const ok = await openConfirmModal('Xóa thành viên ' + maTV + '?');
   if (!ok) return;
-  const res = await apiCall('deleteMember', { maTV });
+  const res = await apiCall('deleteMember', { maTV, maCLB });
   showToast(res.message);
   if (res.ok) {
     STATE.members = res.members;
@@ -1631,7 +1941,8 @@ async function submitMemberImportBatch() {
   });
   if (!items.length) return showToast('Không đọc được dòng dữ liệu hợp lệ.');
 
-  const res = await apiCall('importMembersBatch', { items });
+  const maCLB = document.getElementById('memberImportClub')?.value || getDefaultActiveClubCode();
+  const res = await apiCall('importMembersBatch', { maCLB, items });
   showToast(res.message);
   if (res.ok) {
     STATE.members = res.members;
@@ -1804,64 +2115,6 @@ function buildQrPaymentCardHtml(qrData, containerId) {
   `;
 }
 
-async function runPublicInvoiceLookup(autoOpenMaPhieu = '') {
-  stopQrPolling();
-  const q = document.getElementById('pubInvoiceQuery').value.trim();
-  const resBox = document.getElementById('pubLookupResultArea');
-  const qrBox = document.getElementById('pubQrPaymentBox');
-  qrBox.classList.add('hidden');
-  qrBox.innerHTML = '';
-
-  if (!q) return showToast('Vui lòng nhập Mã TV, Email, Họ tên hoặc Mã phiếu thu.');
-  resBox.innerHTML = '<div style="padding:12px;text-align:center;color:var(--muted);font-size:13px;">Đang tra cứu...</div>';
-
-  try {
-    const res = await apiCall('publicLookupInvoices', { query: q });
-    if (!res.ok) {
-      resBox.innerHTML = `<div style="padding:12px;background:#fef2f2;border:1px solid #fecaca;border-radius:8px;color:#b91c1c;font-size:12.5px;">${esc(res.message)}</div>`;
-      return;
-    }
-
-    const unpaid = res.unpaidInvoices || [];
-    const paid = res.recentPaidInvoices || [];
-    let htmlOut = '';
-
-    if (unpaid.length > 0) {
-      htmlOut += `<div style="font-size:12.5px;font-weight:700;color:#b45309;margin:8px 0 6px;">⏳ Có ${unpaid.length} khoản chưa đóng:</div>`;
-      htmlOut += unpaid.map(inv => `
-        <div style="border:1.5px solid #fde68a;background:#fffbeb;border-radius:10px;padding:10px 12px;margin-bottom:8px;">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-            <div><strong>${esc(inv.maPhieu)}</strong> ${fundBadgeHtml(inv.loaiQuy)}</div>
-            <strong style="color:#b91c1c;font-size:14.5px;">${formatMoney(inv.soTien)}</strong>
-          </div>
-          <div style="font-size:12px;color:#334155;margin-top:4px;">
-            ${esc(inv.hoTen)} (${esc(inv.tenNhom)}) • Đợt: <strong>${esc(inv.tenDot)}</strong>
-          </div>
-          <div style="margin-top:8px;text-align:right;">
-            <button type="button" class="btn btn-primary btn-sm" onclick="loadMemberInvoiceQr('${esc(inv.maPhieu)}', 'pubQrPaymentBox')">📱 Lấy mã VietQR</button>
-          </div>
-        </div>
-      `).join('');
-    } else {
-      htmlOut += '<div style="padding:12px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;color:#166534;font-size:13px;font-weight:600;">✅ Bạn không còn khoản nào chưa đóng!</div>';
-    }
-
-    if (paid.length > 0) {
-      htmlOut += '<div style="font-size:11.5px;color:var(--muted);margin-top:6px;">Đã đóng gần đây: ' +
-        paid.map(p => `${esc(p.tenDot)} (${formatMoney(p.soTien)})`).join(' • ') + '</div>';
-    }
-    resBox.innerHTML = htmlOut;
-
-    if (autoOpenMaPhieu && unpaid.some(x => x.maPhieu.toUpperCase() === autoOpenMaPhieu.toUpperCase())) {
-      loadMemberInvoiceQr(autoOpenMaPhieu, 'pubQrPaymentBox');
-    } else if (unpaid.length === 1) {
-      loadMemberInvoiceQr(unpaid[0].maPhieu, 'pubQrPaymentBox');
-    }
-  } catch (err) {
-    resBox.innerHTML = `<div style="padding:10px;color:var(--danger);font-size:12.5px;">Lỗi tra cứu: ${esc(err.message || err)}</div>`;
-  }
-}
-
 async function loadMemberInvoiceQr(maPhieu, containerId) {
   stopQrPolling();
   const box = document.getElementById(containerId);
@@ -1940,12 +2193,17 @@ function onSelectBankBinChange() {
 }
 
 function fillCurrentWebAppPaymentLink() {
-  const curPage = (window.location && (window.location.protocol === 'https:' || window.location.protocol === 'http:'))
-    ? (window.location.origin + window.location.pathname)
-    : '';
-  const link = (!isGasEnv() && curPage) ? curPage : (STATE.webAppUrl || curPage);
-  document.getElementById('set_LINK_THANH_TOAN').value = link;
-  showToast('Đã điền link trang hiện tại.');
+  const cur = (document.getElementById('set_LINK_THANH_TOAN')?.value || '').trim();
+  if (!cur) {
+    showToast('Vui lòng dán link GitHub Pages của cổng tra cứu sinh viên (VD: https://username.github.io/tra-cuu-quy-clb/).');
+    return;
+  }
+  try {
+    const u = new URL(cur);
+    showToast('Link cổng tra cứu hợp lệ: ' + u.href);
+  } catch (e) {
+    showToast('Link chưa đúng định dạng https://...');
+  }
 }
 
 async function testBankOpenApiConnectionUi() {
@@ -2033,6 +2291,7 @@ function renderUsers() {
       <td><strong>${esc(u.email)}</strong></td>
       <td>${esc(u.hoTen)}</td>
       <td><span class="badge badge-club">${esc(ROLE_NAMES[u.vaiTro] || u.vaiTro)}</span></td>
+      <td><span class="club-pill">${esc(u.maCLB === 'ALL' ? 'Tất cả CLB' : (u.maCLB || 'Tất cả CLB'))}</span></td>
       <td><span class="badge ${u.trangThai === 'HOAT_DONG' ? 'badge-paid' : 'badge-unpaid'}">${u.trangThai === 'HOAT_DONG' ? 'Hoạt động' : 'Khóa'}</span></td>
       <td>${esc(u.ngayTao)}</td>
       <td>
@@ -2049,12 +2308,15 @@ function fillUserForm(email) {
   document.getElementById('usrEmail').value = u.email;
   document.getElementById('usrHoTen').value = u.hoTen;
   document.getElementById('usrVaiTro').value = u.vaiTro;
+  document.getElementById('usrMaCLB').value = u.maCLB || 'ALL';
   document.getElementById('usrTrangThai').value = u.trangThai;
   document.getElementById('usrMatKhau').value = '';
 }
 
 function clearUserForm() {
   ['usrEmail', 'usrHoTen', 'usrMatKhau'].forEach(id => { document.getElementById(id).value = ''; });
+  const cEl = document.getElementById('usrMaCLB');
+  if (cEl) cEl.value = 'ALL';
 }
 
 async function saveUserAccount() {
@@ -2062,6 +2324,7 @@ async function saveUserAccount() {
     email: document.getElementById('usrEmail').value.trim(),
     hoTen: document.getElementById('usrHoTen').value.trim(),
     vaiTro: document.getElementById('usrVaiTro').value,
+    maCLB: document.getElementById('usrMaCLB').value.trim() || 'ALL',
     matKhau: document.getElementById('usrMatKhau').value.trim(),
     trangThai: document.getElementById('usrTrangThai').value
   });
