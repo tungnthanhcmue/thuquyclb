@@ -312,7 +312,7 @@ function getStudentPortalBaseUrl() {
   if (configured && !configured.includes('script.google.com')) return configured;
   const cfg = (window.CLUB_CONFIG && window.CLUB_CONFIG.STUDENT_PORTAL_URL) ? String(window.CLUB_CONFIG.STUDENT_PORTAL_URL).trim() : '';
   if (cfg) return cfg;
-  return '';
+  return 'https://tracuuclb.ktxhcmue.com';
 }
 
 function copyStudentPortalLink(maCLB) {
