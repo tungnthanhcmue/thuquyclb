@@ -120,7 +120,7 @@
             </div>
             <div class="form-group">
               <label for="campSoTien">Mức thu mỗi thành viên (VNĐ) *</label>
-              <input type="number" id="campSoTien" class="form-control" min="0" step="1000" value="50000" oninput="updateCampaignGroupEstimate()">
+              <input type="number" id="campSoTien" class="form-control" min="0" step="1000" value="50000" oninput="renderCampaignMemberAmounts();updateCampaignGroupEstimate()">
             </div>
             <div class="form-group">
               <label for="campHanDong">Hạn đóng</label>
@@ -149,11 +149,42 @@
             <div class="group-picker-grid" id="campGroupPickerGrid"></div>
           </div>
 
-          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-top:8px;">
-            <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:#0f766e;cursor:pointer;">
-              <input type="checkbox" id="campAutoGenReceipts" checked>
-              <span>Tự động sinh phiếu thu (Chờ thanh toán) ngay cho tất cả thành viên thuộc các nhóm đã tích chọn</span>
-            </label>
+          <!-- Tùy chỉnh số tiền riêng cho từng thành viên trong nhóm -->
+          <details id="campMemberAmountsWrap" style="margin-top:10px;background:#f8fafc;border:1px solid var(--border);border-radius:10px;padding:10px 14px;">
+            <summary style="cursor:pointer;font-weight:700;font-size:13px;color:var(--primary);display:flex;align-items:center;justify-content:space-between;gap:8px;list-style:none;">
+              <span>💰 Tùy chỉnh số tiền thu riêng cho từng thành viên trong nhóm (tùy chọn)</span>
+              <span id="campCustomAmtBadge" class="badge badge-group">Đang dùng mức mặc định</span>
+            </summary>
+            <div style="margin-top:10px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+              <input type="text" id="campMemberAmountFilter" class="form-control" style="max-width:260px;" placeholder="Tìm MSSV, họ tên hoặc nhóm..." oninput="renderCampaignMemberAmounts()">
+              <button type="button" class="btn btn-outline btn-sm" onclick="resetCampCustomAmounts()">↺ Đặt lại tất cả về mức mặc định</button>
+            </div>
+            <div class="table-wrap" style="max-height:240px;overflow-y:auto;margin-top:8px;">
+              <table>
+                <thead>
+                  <tr>
+                    <th>MSSV / Mã TV</th>
+                    <th>Họ và tên</th>
+                    <th>Nhóm</th>
+                    <th style="width:170px;">Số tiền thu (VNĐ)</th>
+                  </tr>
+                </thead>
+                <tbody id="campMemberAmountsList"></tbody>
+              </table>
+            </div>
+          </details>
+
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px;margin-top:12px;">
+            <div style="display:flex;flex-direction:column;gap:6px;">
+              <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:#0f766e;cursor:pointer;">
+                <input type="checkbox" id="campAutoGenReceipts" checked>
+                <span>Tự động sinh phiếu thu (Chờ thanh toán) ngay cho tất cả thành viên thuộc các nhóm đã tích chọn</span>
+              </label>
+              <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:#1d4ed8;cursor:pointer;">
+                <input type="checkbox" id="campAutoSendEmail" checked>
+                <span>📧 Tự động gửi Email thông báo kèm link thanh toán VietQR cho thành viên ngay khi tạo hóa đơn</span>
+              </label>
+            </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
               <button type="button" class="btn btn-outline" onclick="resetCampaignForm()">Làm mới</button>
               <button type="button" class="btn btn-primary" id="btnCreateCampaign" onclick="submitCreateCampaign()">+ Tạo đợt thu mới</button>
@@ -257,11 +288,17 @@
               <input type="text" id="recGhiChu" class="form-control" placeholder="VD: Đóng bổ sung, đóng hộ...">
             </div>
           </div>
-          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-top:6px;">
-            <label id="lblRecMarkPaidNow" style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--success);cursor:pointer;">
-              <input type="checkbox" id="recMarkPaidNow">
-              <span>Xác nhận Đã thanh toán ngay khi lập phiếu</span>
-            </label>
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px;margin-top:8px;">
+            <div style="display:flex;flex-direction:column;gap:6px;">
+              <label id="lblRecMarkPaidNow" style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--success);cursor:pointer;">
+                <input type="checkbox" id="recMarkPaidNow">
+                <span>Xác nhận Đã thanh toán ngay khi lập phiếu</span>
+              </label>
+              <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:#1d4ed8;cursor:pointer;">
+                <input type="checkbox" id="recAutoSendEmail" checked>
+                <span>📧 Tự động gửi Email thông báo cho thành viên ngay khi tạo hóa đơn (khi chưa thanh toán)</span>
+              </label>
+            </div>
             <div style="display:flex;gap:8px;">
               <button type="button" class="btn btn-outline" onclick="resetReceiptForm()">Xóa trắng</button>
               <button type="button" class="btn btn-primary" id="btnCreateReceipt" onclick="submitCreateReceipt()">+ Tạo phiếu thu</button>
@@ -432,6 +469,43 @@
                 </tr>
               </thead>
               <tbody id="statsByGroupBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Bảng thống kê tổng hợp theo từng sinh viên / thành viên -->
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <span class="card-title">Thống Kê Tổng Hợp Theo Từng Sinh Viên / Thành Viên</span>
+              <div style="font-size:12px;color:var(--muted);margin-top:2px;">Tổng hợp toàn bộ số tiền đã đóng và còn thiếu của từng sinh viên (Quỹ CLB + Tiền Liên Hoan)</div>
+            </div>
+            <div class="toolbar" style="margin-bottom:0;">
+              <input type="text" id="filterStatsMemberSearch" class="form-control" style="max-width:220px;" placeholder="Tìm MSSV, họ tên, nhóm..." oninput="renderStatsByMember()">
+              <select id="filterStatsMemberStatus" class="form-control" style="max-width:200px;" onchange="renderStatsByMember()">
+                <option value="ALL">-- Tất cả sinh viên --</option>
+                <option value="CON_NO">⏳ Đang còn thiếu tiền</option>
+                <option value="DA_DU">✅ Đã đóng đủ 100%</option>
+                <option value="CHUA_CO_PHIEU">Chưa phát sinh phiếu</option>
+              </select>
+            </div>
+          </div>
+          <div class="table-wrap" style="max-height:480px;overflow-y:auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th>MSSV &amp; Họ tên</th>
+                  <th>CLB / Nhóm</th>
+                  <th>Phiếu (Đã đóng / Tổng)</th>
+                  <th>💼 Quỹ CLB (Đã đóng / Thiếu)</th>
+                  <th>🎉 Tiền Liên Hoan (Đã đóng / Thiếu)</th>
+                  <th>Tổng đã đóng</th>
+                  <th>Tổng còn thiếu</th>
+                  <th>Hoàn thành</th>
+                </tr>
+              </thead>
+              <tbody id="statsByMemberBody"></tbody>
+              <tfoot id="statsByMemberFooter"></tfoot>
             </table>
           </div>
         </div>
@@ -795,12 +869,51 @@
         </div>
         <div class="group-picker-grid" id="genModalGroupGrid"></div>
       </div>
+      <details id="genModalMemberAmountsWrap" style="margin:10px 0;background:#f8fafc;border:1px solid var(--border);border-radius:8px;padding:8px 12px;">
+        <summary style="cursor:pointer;font-weight:700;font-size:12.5px;color:var(--primary);">💰 Tùy chỉnh số tiền riêng cho từng thành viên (nếu khác mức mặc định)</summary>
+        <div class="table-wrap" style="max-height:190px;overflow-y:auto;margin-top:8px;">
+          <table>
+            <thead>
+              <tr><th>MSSV</th><th>Họ tên</th><th>Nhóm</th><th style="width:150px;">Số tiền (VNĐ)</th></tr>
+            </thead>
+            <tbody id="genModalMemberAmountsList"></tbody>
+          </table>
+        </div>
+      </details>
+      <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:#1d4ed8;cursor:pointer;margin-bottom:10px;">
+        <input type="checkbox" id="genModalAutoSendEmail" checked>
+        <span>📧 Tự động gửi Email thông báo cho các thành viên vừa được tạo phiếu</span>
+      </label>
       <div style="font-size:12px;color:var(--muted);margin-bottom:12px;">
         * Thành viên đã có phiếu thu trong đợt này sẽ tự động được bỏ qua để tránh trùng lặp.
       </div>
       <div style="display:flex;justify-content:flex-end;gap:8px;">
         <button type="button" class="btn btn-outline" onclick="closeModal('genGroupReceiptsModal')">Hủy</button>
         <button type="button" class="btn btn-primary" onclick="submitGenerateGroupReceipts()">Sinh phiếu thu ngay</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL SỬA SỐ TIỀN PHIẾU THU CHỜ THANH TOÁN -->
+  <div id="editReceiptAmountModal" class="modal-backdrop">
+    <div class="modal" style="max-width:440px;">
+      <div class="card-header">
+        <span class="card-title">✏️ Điều chỉnh số tiền phiếu thu</span>
+        <button type="button" class="btn btn-outline btn-sm" onclick="closeModal('editReceiptAmountModal')">Đóng</button>
+      </div>
+      <input type="hidden" id="editAmtMaPhieu">
+      <div id="editAmtInfo" style="font-size:13px;color:var(--muted);margin-bottom:10px;"></div>
+      <div class="form-group">
+        <label for="editAmtSoTien">Số tiền mới (VNĐ) *</label>
+        <input type="number" id="editAmtSoTien" class="form-control" min="1000" step="1000">
+      </div>
+      <div class="form-group">
+        <label for="editAmtGhiChu">Ghi chú điều chỉnh (tùy chọn)</label>
+        <input type="text" id="editAmtGhiChu" class="form-control" placeholder="VD: Hỗ trợ miễn giảm / Đóng thêm phần ăn...">
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
+        <button type="button" class="btn btn-outline" onclick="closeModal('editReceiptAmountModal')">Hủy</button>
+        <button type="button" class="btn btn-primary" id="btnSaveEditReceiptAmount" onclick="submitEditReceiptAmount()">Lưu số tiền</button>
       </div>
     </div>
   </div>
@@ -857,16 +970,14 @@
     </div>
   </div>
 
-  <!-- MODAL THÊM / SỬA THÀNH VIÊN -->
+  <!-- MODAL THÊM / SỬA THÀNH VIÊN (HỖ TRỢ 1 SINH VIÊN THAM GIA NHIỀU CLB) -->
   <div id="memberModal" class="modal-backdrop">
-    <div class="modal">
-      <h3 style="color:var(--primary);margin-bottom:12px;" id="memberModalTitle">Thêm / Sửa Thành Viên CLB</h3>
+    <div class="modal" style="max-width:680px;">
+      <h3 style="color:var(--primary);margin-bottom:8px;" id="memberModalTitle">Thêm / Sửa Thành Viên CLB</h3>
+      <div id="memExistingClubsHint" style="display:none;background:#eff6ff;border:1px solid #bfdbfe;color:#1e40af;border-radius:8px;padding:8px 12px;font-size:12.5px;margin-bottom:10px;"></div>
       <div class="form-grid">
-        <div class="form-group"><label for="memMaCLB">Thuộc Câu lạc bộ *</label><select id="memMaCLB" class="form-control" onchange="onMemberModalClubChange()"></select></div>
-        <div class="form-group"><label for="memMaTV">Mã thành viên / MSSV *</label><input type="text" id="memMaTV" class="form-control"></div>
+        <div class="form-group"><label for="memMaTV">Mã thành viên / MSSV *</label><input type="text" id="memMaTV" class="form-control" placeholder="Nhập MSSV để tự điền nếu đã có..." oninput="onMemberModalMaTvInput()"></div>
         <div class="form-group"><label for="memHoTen">Họ và tên *</label><input type="text" id="memHoTen" class="form-control"></div>
-        <div class="form-group"><label for="memNhom">Nhóm / Ban *</label><select id="memNhom" class="form-control"></select></div>
-        <div class="form-group"><label for="memChucVu">Chức vụ</label><input type="text" id="memChucVu" class="form-control" placeholder="Thành viên / Trưởng ban"></div>
         <div class="form-group"><label for="memEmail">Email</label><input type="email" id="memEmail" class="form-control"></div>
         <div class="form-group"><label for="memSdt">Số điện thoại</label><input type="text" id="memSdt" class="form-control"></div>
         <div class="form-group">
@@ -878,9 +989,18 @@
         </div>
         <div class="form-group"><label for="memGhiChu">Ghi chú</label><input type="text" id="memGhiChu" class="form-control"></div>
       </div>
+
+      <!-- Tích chọn 1 hoặc nhiều Câu lạc bộ mà sinh viên tham gia -->
+      <div style="margin-top:10px;background:#f8fafc;border:1px solid var(--border);border-radius:10px;padding:10px 12px;">
+        <div style="font-size:13px;font-weight:700;color:var(--primary);margin-bottom:6px;">
+          🏢 Câu lạc bộ &amp; Nhóm tham gia * <span style="font-weight:400;font-size:12px;color:var(--muted);">(Có thể tích chọn nhiều CLB cùng lúc cho 1 sinh viên)</span>
+        </div>
+        <div id="memClubsAssignList" style="display:flex;flex-direction:column;gap:8px;max-height:240px;overflow-y:auto;"></div>
+      </div>
+
       <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
         <button type="button" class="btn btn-outline" onclick="closeModal('memberModal')">Hủy</button>
-        <button type="button" class="btn btn-primary" onclick="submitMemberModal()">Lưu thành viên</button>
+        <button type="button" class="btn btn-primary" id="btnSaveMemberModal" onclick="submitMemberModal()">Lưu thành viên</button>
       </div>
     </div>
   </div>
