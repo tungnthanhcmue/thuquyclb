@@ -25,6 +25,7 @@ const SETTING_KEYS = [
   'TEN_CLB', 'GIA_QUY_CLB', 'GIA_LIEN_HOAN',
   'QUYEN_BAM_THANH_TOAN', 'DS_USER_BAM_THANH_TOAN',
   'LINK_THANH_TOAN', 'TIEU_DE_MAIL_THANH_TOAN', 'NOI_DUNG_MAIL_THANH_TOAN',
+  'AUTO_GUI_MAIL_XAC_NHAN_TT', 'TIEU_DE_MAIL_XAC_NHAN_TT', 'NOI_DUNG_MAIL_XAC_NHAN_TT',
   'BANKOPENAPI_ENABLED', 'BANKOPENAPI_BASE_URL', 'BANKOPENAPI_BANK_ACCOUNT_ID',
   'NGAN_HANG_BIN', 'NGAN_HANG_TEN', 'NGAN_HANG_STK', 'NGAN_HANG_CHU_TK'
 ];
@@ -1469,6 +1470,11 @@ async function executeConfirmReceiptsPayment(maPhieus) {
       maPhieus.forEach(id => SELECTED_PENDING_RECEIPT_IDS.delete(id));
       STATE.receipts = res.receipts;
       if (res.paymentHistory) STATE.paymentHistory = res.paymentHistory;
+      if (res.mailQuota !== undefined) {
+        STATE.mailQuota = res.mailQuota;
+        const qEl = document.getElementById('uiMailQuota');
+        if (qEl) qEl.textContent = res.mailQuota;
+      }
       markAllTabsDirty();
       renderTabIfDirty('tabReceipts');
     }

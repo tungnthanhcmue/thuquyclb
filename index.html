@@ -739,7 +739,7 @@
             <div class="form-group" style="grid-column: span 2;">
               <label for="set_LINK_THANH_TOAN">🔒 Link Cổng Tra Cứu Sinh Viên trên GitHub Pages (gửi cho SV &amp; trong Email)</label>
               <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                <input type="text" id="set_LINK_THANH_TOAN" class="form-control" style="flex:1;min-width:240px;" placeholder="https://ten-github.github.io/tra-cuu-quy-clb/">
+                <input type="text" id="set_LINK_THANH_TOAN" class="form-control" style="flex:1;min-width:240px;" placeholder="https://tracuuclb.ktxhcmue.com">
                 <button type="button" class="btn btn-outline btn-sm" onclick="fillCurrentWebAppPaymentLink()" style="white-space:nowrap;">Kiểm tra link</button>
                 <button type="button" class="btn btn-teal btn-sm" onclick="copyStudentPortalLink()" style="white-space:nowrap;">📋 Copy link SV</button>
               </div>
@@ -753,6 +753,25 @@
           <div class="form-group">
             <label for="set_NOI_DUNG_MAIL_THANH_TOAN">Nội dung Email (Biến: {{TEN_CLB}}, {{LOAI_QUY}}, {{TEN_DOT}}, {{MA_PHIEU}}, {{HO_TEN}}, {{MA_TV}}, {{TEN_NHOM}}, {{SO_TIEN}}, {{HAN_DONG}}, {{LINK_THANH_TOAN}})</label>
             <textarea id="set_NOI_DUNG_MAIL_THANH_TOAN" rows="5" class="form-control"></textarea>
+          </div>
+          <div style="margin-top:12px;padding:12px 14px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;">
+            <div class="form-grid" style="margin-bottom:8px;">
+              <div class="form-group" style="margin-bottom:0;">
+                <label for="set_AUTO_GUI_MAIL_XAC_NHAN_TT">✅ Tự động gửi Email phản hồi khi nhận được thanh toán</label>
+                <select id="set_AUTO_GUI_MAIL_XAC_NHAN_TT" class="form-control">
+                  <option value="CO">Bật — Tự động gửi biên lai xác nhận (Gạch nợ tay &amp; BankOpenAPI)</option>
+                  <option value="KHONG">Tắt — Không tự động gửi email xác nhận</option>
+                </select>
+              </div>
+              <div class="form-group" style="margin-bottom:0;">
+                <label for="set_TIEU_DE_MAIL_XAC_NHAN_TT">Tiêu đề Email phản hồi đã thanh toán</label>
+                <input type="text" id="set_TIEU_DE_MAIL_XAC_NHAN_TT" class="form-control">
+              </div>
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label for="set_NOI_DUNG_MAIL_XAC_NHAN_TT">Nội dung Email phản hồi (Biến: {{TEN_CLB}}, {{LOAI_QUY}}, {{TEN_DOT}}, {{MA_PHIEU}}, {{HO_TEN}}, {{MA_TV}}, {{TEN_NHOM}}, {{SO_TIEN}}, {{NGAY_THANH_TOAN}}, {{KENH_XAC_NHAN}}, {{MA_THAM_CHIEU}}, {{LINK_TRA_CUU}})</label>
+              <textarea id="set_NOI_DUNG_MAIL_XAC_NHAN_TT" rows="5" class="form-control"></textarea>
+            </div>
           </div>
 
           <hr style="margin:14px 0;border:none;border-top:1px solid var(--border);">
