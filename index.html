@@ -68,6 +68,7 @@
         </div>
         <span id="uiUserRole" class="role-pill"></span>
         <button type="button" class="btn btn-outline btn-sm" onclick="openChangePasswordModal()">🔒 Đổi MK</button>
+        <span id="uiAutoSyncBadge" class="role-pill" style="background:rgba(16,185,129,0.22);border:1px solid rgba(167,243,208,0.45);font-size:11px;" title="Web tự động đồng bộ dữ liệu mỗi 10 phút">⏱️ Auto 10p</span>
         <button type="button" class="btn btn-outline btn-sm" onclick="refreshAllData()">🔄 Đồng bộ</button>
         <button type="button" class="btn btn-danger btn-sm" onclick="logout()">Thoát</button>
       </div>
@@ -108,7 +109,7 @@
               <select id="campMaCLB" class="form-control" onchange="onCampaignClubChange()"></select>
             </div>
             <div class="form-group">
-              <label for="campLoaiQuy">Loại quỹ thu *</label>
+              <label for="campLoaiQuy" style="display:flex;justify-content:space-between;align-items:center;"><span>Loại quỹ thu *</span><a href="javascript:void(0)" onclick="openFundTypeModal()" style="font-size:11.5px;color:#0f766e;text-decoration:none;font-weight:700;">+ Thêm loại quỹ</a></label>
               <select id="campLoaiQuy" class="form-control" onchange="onCampaignFundTypeChange()">
                 <option value="QUY_CLB">💼 Quỹ Câu Lạc Bộ</option>
                 <option value="LIEN_HOAN">🎉 Tiền Liên Hoan</option>
@@ -404,8 +405,7 @@
                 <tr>
                   <th>Câu lạc bộ</th>
                   <th>Nhóm / Thành viên</th>
-                  <th>💼 Quỹ CLB (Thực thu / Còn thiếu)</th>
-                  <th>🎉 Tiền Liên Hoan (Thực thu / Còn thiếu)</th>
+                  <th>Chi tiết từng loại quỹ (Thực thu / Còn thiếu)</th>
                   <th>Tổng thực thu</th>
                   <th>Tổng còn thiếu</th>
                   <th>Tỷ lệ hoàn thành</th>
@@ -461,8 +461,7 @@
                 <tr>
                   <th>Nhóm / Ban</th>
                   <th>Thành viên hoạt động</th>
-                  <th>💼 Quỹ CLB (Thực thu / Còn thiếu)</th>
-                  <th>🎉 Tiền Liên Hoan (Thực thu / Còn thiếu)</th>
+                  <th>Chi tiết từng loại quỹ (Thực thu / Còn thiếu)</th>
                   <th>Tổng thực thu</th>
                   <th>Tổng còn thiếu</th>
                   <th>Tỷ lệ hoàn thành</th>
@@ -478,7 +477,7 @@
           <div class="card-header">
             <div>
               <span class="card-title">Thống Kê Tổng Hợp Theo Từng Sinh Viên / Thành Viên</span>
-              <div style="font-size:12px;color:var(--muted);margin-top:2px;">Tổng hợp toàn bộ số tiền đã đóng và còn thiếu của từng sinh viên (Quỹ CLB + Tiền Liên Hoan)</div>
+              <div style="font-size:12px;color:var(--muted);margin-top:2px;">Tổng hợp toàn bộ số tiền đã đóng và còn thiếu của từng sinh viên theo tất cả các loại quỹ thu</div>
             </div>
             <div class="toolbar" style="margin-bottom:0;">
               <input type="text" id="filterStatsMemberSearch" class="form-control" style="max-width:220px;" placeholder="Tìm MSSV, họ tên, nhóm..." oninput="renderStatsByMember()">
@@ -497,8 +496,7 @@
                   <th>MSSV &amp; Họ tên</th>
                   <th>CLB / Nhóm</th>
                   <th>Phiếu (Đã đóng / Tổng)</th>
-                  <th>💼 Quỹ CLB (Đã đóng / Thiếu)</th>
-                  <th>🎉 Tiền Liên Hoan (Đã đóng / Thiếu)</th>
+                  <th>Chi tiết từng loại quỹ (Đã đóng / Thiếu)</th>
                   <th>Tổng đã đóng</th>
                   <th>Tổng còn thiếu</th>
                   <th>Hoàn thành</th>
@@ -537,6 +535,33 @@
                 </tr>
               </thead>
               <tbody id="clubsTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Phần 0b: Quản lý Danh mục Loại Quỹ Thu -->
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <span class="card-title">0b. Danh Mục Loại Quỹ Thu (Tùy chỉnh linh hoạt)</span>
+              <div style="font-size:12px;color:var(--muted);margin-top:2px;">Tạo thêm các loại quỹ mới (Áo đồng phục, Hội trại, Teambuilding, Quỹ từ thiện...) ngoài Quỹ CLB &amp; Tiền Liên Hoan</div>
+            </div>
+            <button type="button" id="btnAddFundTypeTab4" class="btn btn-teal btn-sm" onclick="openFundTypeModal()">+ Thêm loại quỹ mới</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Mã loại quỹ</th>
+                  <th>Tên loại quỹ</th>
+                  <th>Mức thu mặc định</th>
+                  <th>Tiền tố mã phiếu</th>
+                  <th>Mô tả</th>
+                  <th>Trạng thái</th>
+                  <th>Thao tác</th>
+                </tr>
+              </thead>
+              <tbody id="fundTypesTableBody"></tbody>
             </table>
           </div>
         </div>
@@ -776,8 +801,17 @@
 
           <hr style="margin:14px 0;border:none;border-top:1px solid var(--border);">
           <div class="card-header" style="margin-bottom:8px;">
-            <span class="card-title">2. Tích Hợp Gạch Nợ Tự Động BankOpenAPI.com (Tùy chọn)</span>
-            <button type="button" class="btn btn-teal btn-sm" onclick="testBankOpenApiConnectionUi()">🔌 Kiểm tra BankOpenAPI</button>
+            <div>
+              <span class="card-title">2. Tự Động Đồng Bộ 10 Phút/Lần &amp; BankOpenAPI.com</span>
+              <div style="font-size:12px;color:var(--muted);margin-top:2px;">
+                Trạng thái lịch chạy ngầm máy chủ (10 phút/lần): <strong id="uiAutoSyncTriggerBadge">Đang kiểm tra...</strong>
+              </div>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-success btn-sm" onclick="installAutoSyncTriggerUi()">⏰ Bật đồng bộ 10p/lần</button>
+              <button type="button" class="btn btn-outline btn-sm" onclick="removeAutoSyncTriggerUi()">⏹️ Tắt lịch ngầm</button>
+              <button type="button" class="btn btn-teal btn-sm" onclick="testBankOpenApiConnectionUi()">🔌 Kiểm tra BankOpenAPI</button>
+            </div>
           </div>
           <div class="form-grid">
             <div class="form-group">
@@ -962,6 +996,53 @@
       <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
         <button type="button" class="btn btn-outline" onclick="closeModal('clubModal')">Hủy</button>
         <button type="button" class="btn btn-primary" onclick="submitClubModal()">Lưu Câu lạc bộ</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL THÊM / SỬA LOẠI QUỸ THU -->
+  <div id="fundTypeModal" class="modal-backdrop">
+    <div class="modal" style="max-width:520px;">
+      <div class="card-header">
+        <span class="card-title" id="fundTypeModalTitle">Thêm Loại Quỹ Thu Mới</span>
+        <button type="button" class="btn btn-outline btn-sm" onclick="closeModal('fundTypeModal')">Đóng</button>
+      </div>
+      <div class="form-grid">
+        <div class="form-group">
+          <label for="ftTenLoaiQuy">Tên loại quỹ thu *</label>
+          <input type="text" id="ftTenLoaiQuy" class="form-control" placeholder="VD: Tiền Áo Trại Xuân, Quỹ Teambuilding...">
+        </div>
+        <div class="form-group">
+          <label for="ftMaLoaiQuy">Mã loại quỹ (để trống tự tạo)</label>
+          <input type="text" id="ftMaLoaiQuy" class="form-control" placeholder="VD: AO_TRAI_XUAN">
+        </div>
+        <div class="form-group">
+          <label for="ftBieuTuong">Biểu tượng (Emoji)</label>
+          <input type="text" id="ftBieuTuong" class="form-control" value="💰" placeholder="💼, 🎉, 👕, 🏕️, 🎁...">
+        </div>
+        <div class="form-group">
+          <label for="ftSoTienMacDinh">Mức thu mặc định (VNĐ)</label>
+          <input type="number" id="ftSoTienMacDinh" class="form-control" min="0" step="1000" value="50000">
+        </div>
+        <div class="form-group">
+          <label for="ftTienToMaPhieu">Tiền tố mã phiếu (để trống tự tạo)</label>
+          <input type="text" id="ftTienToMaPhieu" class="form-control" placeholder="VD: PTAO, PTHT">
+        </div>
+        <div class="form-group">
+          <label for="ftTrangThai">Trạng thái</label>
+          <select id="ftTrangThai" class="form-control">
+            <option value="HOAT_DONG">Đang sử dụng</option>
+            <option value="TAM_NGUNG">Tạm ngưng</option>
+          </select>
+        </div>
+        <div class="form-group" style="grid-column: span 2;">
+          <label for="ftMoTa">Mô tả ngắn</label>
+          <input type="text" id="ftMoTa" class="form-control" placeholder="Mục đích sử dụng khoản thu này...">
+        </div>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
+        <button type="button" class="btn btn-outline" onclick="closeModal('fundTypeModal')">Hủy</button>
+        <button type="button" class="btn btn-primary" id="btnSaveFundTypeModal" onclick="submitFundTypeModal()">Lưu loại quỹ</button>
       </div>
     </div>
   </div>

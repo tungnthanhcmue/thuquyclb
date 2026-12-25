@@ -47,6 +47,7 @@ let STATE = {
   user: null,
   settings: {},
   clubs: [],
+  fundTypes: [],
   selectedClub: 'ALL',
   groups: [],
   members: [],
@@ -62,6 +63,7 @@ let STATE = {
 };
 
 let _CLUB_MAP = new Map();
+let _FUND_TYPE_MAP = new Map();
 let _GROUP_MAP = new Map();
 let _MEMBER_MAP = new Map();
 let _CAMPAIGN_MAP = new Map();
@@ -269,11 +271,66 @@ function stripAccentsClient(s) {
     .replace(/Đ/g, 'D');
 }
 
+const DEFAULT_FUND_TYPES_LIST = [
+  { maLoaiQuy: 'QUY_CLB', tenLoaiQuy: 'Quỹ Câu Lạc Bộ', bieuTuong: '💼', soTienMacDinh: 50000, tienToMaPhieu: 'PTCLB', trangThai: 'HOAT_DONG' },
+  { maLoaiQuy: 'LIEN_HOAN', tenLoaiQuy: 'Tiền Liên Hoan', bieuTuong: '🎉', soTienMacDinh: 150000, tienToMaPhieu: 'PTLH', trangThai: 'HOAT_DONG' }
+];
+const CUSTOM_FUND_COLORS = [
+  { bg: '#ecfdf5', fg: '#047857', bar: '#10b981' },
+  { bg: '#fef3c7', fg: '#b45309', bar: '#f59e0b' },
+  { bg: '#fce7f3', fg: '#be185d', bar: '#ec4899' },
+  { bg: '#e0f2fe', fg: '#0369a1', bar: '#0284c7' },
+  { bg: '#ede9fe', fg: '#6d28d9', bar: '#7c3aed' },
+  { bg: '#ffedd5', fg: '#c2410c', bar: '#ea580c' }
+];
+
+function getFundTypesListSafe() {
+  return (STATE.fundTypes && STATE.fundTypes.length) ? STATE.fundTypes : DEFAULT_FUND_TYPES_LIST;
+}
+
+function getFundTypeInfo(loaiQuy) {
+  const k = String(loaiQuy || 'QUY_CLB').trim().toUpperCase();
+  const found = _FUND_TYPE_MAP.get(k);
+  if (found) return found;
+  if (k === 'LIEN_HOAN') return { maLoaiQuy: 'LIEN_HOAN', tenLoaiQuy: 'Tiền Liên Hoan', bieuTuong: '🎉', soTienMacDinh: Number(STATE.settings?.GIA_LIEN_HOAN || 150000) };
+  if (k === 'QUY_CLB') return { maLoaiQuy: 'QUY_CLB', tenLoaiQuy: 'Quỹ Câu Lạc Bộ', bieuTuong: '💼', soTienMacDinh: Number(STATE.settings?.GIA_QUY_CLB || 50000) };
+  return { maLoaiQuy: k, tenLoaiQuy: FUND_NAMES[k] || k, bieuTuong: '💰', soTienMacDinh: 50000 };
+}
+
+function fundNameByCode(loaiQuy) {
+  return getFundTypeInfo(loaiQuy).tenLoaiQuy;
+}
+
+function getFundColorStyle(loaiQuy) {
+  const k = String(loaiQuy || 'QUY_CLB').trim().toUpperCase();
+  if (k === 'QUY_CLB') return { bg: '#dbeafe', fg: '#1d4ed8', bar: '#2563eb' };
+  if (k === 'LIEN_HOAN') return { bg: '#f3e8ff', fg: '#7e22ce', bar: '#9333ea' };
+  let hash = 0;
+  for (let i = 0; i < k.length; i++) hash = ((hash << 5) - hash) + k.charCodeAt(i);
+  return CUSTOM_FUND_COLORS[Math.abs(hash) % CUSTOM_FUND_COLORS.length];
+}
+
 function fundBadgeHtml(loaiQuy) {
-  if (loaiQuy === 'LIEN_HOAN') {
-    return '<span class="badge badge-party">🎉 Tiền Liên Hoan</span>';
-  }
-  return '<span class="badge badge-club">💼 Quỹ CLB</span>';
+  const ft = getFundTypeInfo(loaiQuy);
+  if (ft.maLoaiQuy === 'QUY_CLB') return `<span class="badge badge-club">${esc(ft.bieuTuong)} ${esc(ft.tenLoaiQuy)}</span>`;
+  if (ft.maLoaiQuy === 'LIEN_HOAN') return `<span class="badge badge-party">${esc(ft.bieuTuong)} ${esc(ft.tenLoaiQuy)}</span>`;
+  const col = getFundColorStyle(ft.maLoaiQuy);
+  return `<span class="badge" style="background:${col.bg};color:${col.fg};">${esc(ft.bieuTuong)} ${esc(ft.tenLoaiQuy)}</span>`;
+}
+
+function renderFundBreakdownHtml(byFundMap) {
+  const keys = Object.keys(byFundMap || {}).filter(k => (byFundMap[k].paid > 0 || byFundMap[k].pending > 0));
+  if (!keys.length) return '<span style="color:var(--muted);font-size:12px;">Chưa phát sinh</span>';
+  return keys.map(k => {
+    const ft = getFundTypeInfo(k);
+    const col = getFundColorStyle(k);
+    const b = byFundMap[k];
+    return `<div style="font-size:12px;margin-bottom:3px;white-space:nowrap;">
+      <span style="color:${col.fg};font-weight:700;">${esc(ft.bieuTuong)} ${esc(ft.tenLoaiQuy)}:</span>
+      <strong style="color:var(--success);">${formatMoney(b.paid)}</strong>
+      <span style="color:var(--muted);"> / Thiếu: <strong style="color:${b.pending > 0 ? 'var(--danger)' : 'var(--muted)'};">${formatMoney(b.pending)}</strong></span>
+    </div>`;
+  }).join('');
 }
 
 function clubNameByCode(maCLB) {
@@ -331,11 +388,18 @@ function onGlobalClubChange() {
   rebuildDropdownsAndDatalists();
   markAllTabsDirty();
   renderTabIfDirty(_ACTIVE_TAB_ID || 'tabCampaigns');
+  updateAutoSyncBadgeUi();
+  startFrontendAutoSyncTimer();
 }
 
 function rebuildFastIndexes() {
   _CLUB_MAP = new Map();
   (STATE.clubs || []).forEach(c => _CLUB_MAP.set(c.maCLB, c));
+  _FUND_TYPE_MAP = new Map();
+  getFundTypesListSafe().forEach(ft => {
+    _FUND_TYPE_MAP.set(ft.maLoaiQuy, ft);
+    FUND_NAMES[ft.maLoaiQuy] = ft.tenLoaiQuy;
+  });
   _GROUP_MAP = new Map();
   (STATE.groups || []).forEach(g => {
     _GROUP_MAP.set(g.maCLB + '::' + g.maNhom, g);
@@ -444,8 +508,51 @@ async function logout(skipServerCall = false) {
   if (oldTok && !skipServerCall && oldTok !== 'BOOTSTRAP_ADMIN_LOCAL') {
     try { await apiCall('logoutSession', {}); } catch (e) {}
   }
+  stopFrontendAutoSyncTimer();
   STATE.token = '';
   STATE.user = null;
+}
+
+const AUTO_SYNC_INTERVAL_MS = 10 * 60 * 1000;
+let _AUTO_SYNC_TIMER = null;
+
+function formatCurrentTimeHm() {
+  const d = new Date();
+  return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+}
+
+function updateAutoSyncBadgeUi() {
+  const badge = document.getElementById('uiAutoSyncBadge');
+  if (badge) {
+    badge.textContent = '⏱️ Auto 10p • ' + formatCurrentTimeHm();
+  }
+  const trigBadge = document.getElementById('uiAutoSyncTriggerBadge');
+  if (trigBadge) {
+    trigBadge.innerHTML = STATE.autoSyncTriggerActive
+      ? '<span style="color:var(--success);">✅ Đang bật (chạy ngầm 10 phút/lần)</span>'
+      : '<span style="color:var(--muted);">Chưa bật trên máy chủ (bấm nút "Bật đồng bộ 10p/lần")</span>';
+  }
+}
+
+function startFrontendAutoSyncTimer() {
+  stopFrontendAutoSyncTimer();
+  _AUTO_SYNC_TIMER = setInterval(async () => {
+    if (!STATE.token || !STATE.user) return;
+    if (document.querySelector('.modal-backdrop.show')) return;
+    try {
+      if (STATE.settings && STATE.settings.BANKOPENAPI_ENABLED === 'CO') {
+        await apiCall('syncBankOpenApiPayments', {});
+      }
+      await refreshAllData(true);
+    } catch (e) {}
+  }, AUTO_SYNC_INTERVAL_MS);
+}
+
+function stopFrontendAutoSyncTimer() {
+  if (_AUTO_SYNC_TIMER) {
+    clearInterval(_AUTO_SYNC_TIMER);
+    _AUTO_SYNC_TIMER = null;
+  }
 }
 
 async function refreshAllData(silent = false) {
@@ -479,6 +586,7 @@ function applyInitialDataPayload(res, saveCache = true) {
   STATE.user = res.user || STATE.user;
   STATE.settings = res.settings || {};
   STATE.clubs = res.clubs || [];
+  STATE.fundTypes = (res.fundTypes && res.fundTypes.length) ? res.fundTypes : DEFAULT_FUND_TYPES_LIST;
   if (STATE.selectedClub !== 'ALL' && !STATE.clubs.some(c => c.maCLB === STATE.selectedClub)) {
     STATE.selectedClub = STATE.clubs.length === 1 ? STATE.clubs[0].maCLB : 'ALL';
   }
@@ -490,6 +598,7 @@ function applyInitialDataPayload(res, saveCache = true) {
   STATE.users = res.users || [];
   STATE.securityAuditLogs = res.securityAuditLogs || [];
   STATE.bankOpenApiMeta = res.bankOpenApiMeta || {};
+  if (res.autoSyncTriggerActive !== undefined) STATE.autoSyncTriggerActive = Boolean(res.autoSyncTriggerActive);
   STATE.webAppUrl = res.webAppUrl || '';
   STATE.webhookUrl = res.webhookUrl || '';
   STATE.mailQuota = res.mailQuota || 0;
@@ -510,7 +619,7 @@ function applyInitialDataPayload(res, saveCache = true) {
     try {
       sessionStorage.setItem(SNAPSHOT_CACHE_KEY, JSON.stringify({
         todayStr: STATE.todayStr, user: STATE.user, settings: STATE.settings,
-        clubs: STATE.clubs, groups: STATE.groups, members: STATE.members, campaigns: STATE.campaigns,
+        clubs: STATE.clubs, fundTypes: STATE.fundTypes, groups: STATE.groups, members: STATE.members, campaigns: STATE.campaigns,
         receipts: STATE.receipts, paymentHistory: STATE.paymentHistory,
         users: STATE.users, securityAuditLogs: STATE.securityAuditLogs,
         bankOpenApiMeta: STATE.bankOpenApiMeta, webhookUrl: STATE.webhookUrl, mailQuota: STATE.mailQuota
@@ -545,6 +654,7 @@ function renderTabIfDirty(tabId) {
     renderStatsTab();
   } else if (tabId === 'tabMembers') {
     renderClubsTable();
+    renderFundTypesTable();
     renderGroupsTable();
     renderMembersTable();
   } else if (tabId === 'tabPaymentHistory') {
@@ -656,11 +766,31 @@ function rebuildDropdownsAndDatalists() {
 
   const scopedCampaigns = getScopedItems(STATE.campaigns);
   const recClubCamps = (STATE.campaigns || []).filter(c => !recClub || c.maCLB === recClub);
+  // Cập nhật động toàn bộ dropdown Loại quỹ thu
+  const allFt = getFundTypesListSafe();
+  const activeFt = allFt.filter(ft => ft.trangThai !== 'TAM_NGUNG');
+  const ftForForm = activeFt.length ? activeFt : allFt;
+  ['campLoaiQuy', 'recLoaiQuy'].forEach(id => {
+    const sel = document.getElementById(id);
+    if (!sel) return;
+    const prev = sel.value;
+    sel.innerHTML = ftForForm.map(ft => `<option value="${esc(ft.maLoaiQuy)}">${esc(ft.bieuTuong)} ${esc(ft.tenLoaiQuy)}</option>`).join('');
+    if (prev && ftForForm.some(ft => ft.maLoaiQuy === prev)) sel.value = prev;
+  });
+  ['filterCampFundType', 'filterRecFundType', 'filterStatsFundType', 'filterPayHistFundType'].forEach(id => {
+    const sel = document.getElementById(id);
+    if (!sel) return;
+    const prev = sel.value || 'ALL';
+    sel.innerHTML = '<option value="ALL">-- Tất cả loại quỹ --</option>' +
+      allFt.map(ft => `<option value="${esc(ft.maLoaiQuy)}">${esc(ft.bieuTuong)} ${esc(ft.tenLoaiQuy)}</option>`).join('');
+    if (prev === 'ALL' || allFt.some(ft => ft.maLoaiQuy === prev)) sel.value = prev;
+  });
+
   const recDot = document.getElementById('recDotThu');
   if (recDot) {
     recDot.innerHTML = '<option value="">-- Không thuộc đợt (Thu lẻ) --</option>' +
       recClubCamps.map(c =>
-        `<option value="${esc(c.maDot)}">[${c.loaiQuy === 'LIEN_HOAN' ? 'Liên hoan' : 'Quỹ CLB'}] ${esc(c.tenDot)} (${esc(c.maDot)})</option>`
+        `<option value="${esc(c.maDot)}">[${esc(fundNameByCode(c.loaiQuy))}] ${esc(c.tenDot)} (${esc(c.maDot)})</option>`
       ).join('');
   }
 
@@ -687,7 +817,7 @@ function onReceiptClubChange() {
   if (recDot) {
     const camps = (STATE.campaigns || []).filter(c => !maCLB || c.maCLB === maCLB);
     recDot.innerHTML = '<option value="">-- Không thuộc đợt (Thu lẻ) --</option>' +
-      camps.map(c => `<option value="${esc(c.maDot)}">[${c.loaiQuy === 'LIEN_HOAN' ? 'Liên hoan' : 'Quỹ CLB'}] ${esc(c.tenDot)} (${esc(c.maDot)})</option>`).join('');
+      camps.map(c => `<option value="${esc(c.maDot)}">[${esc(fundNameByCode(c.loaiQuy))}] ${esc(c.tenDot)} (${esc(c.maDot)})</option>`).join('');
   }
 }
 
@@ -696,47 +826,44 @@ function onReceiptClubChange() {
 
 function computeFundSummary(receiptsList, campaignsList) {
   const initBucket = () => ({ paid: 0, pending: 0, total: 0, paidCount: 0, pendingCount: 0, totalCount: 0, campaignsCount: 0 });
-  const res = {
-    QUY_CLB: initBucket(),
-    LIEN_HOAN: initBucket(),
-    ALL: initBucket()
-  };
+  const byType = {};
+  getFundTypesListSafe().forEach(ft => {
+    if (ft.trangThai !== 'TAM_NGUNG') byType[ft.maLoaiQuy] = initBucket();
+  });
+  const res = { ALL: initBucket(), BY_TYPE: byType };
 
   (campaignsList || []).forEach(c => {
-    const k = c.loaiQuy === 'LIEN_HOAN' ? 'LIEN_HOAN' : 'QUY_CLB';
-    res[k].campaignsCount++;
+    const k = String(c.loaiQuy || 'QUY_CLB').trim().toUpperCase();
+    if (!byType[k]) byType[k] = initBucket();
+    byType[k].campaignsCount++;
     res.ALL.campaignsCount++;
   });
 
   (receiptsList || []).forEach(r => {
-    const k = r.loaiQuy === 'LIEN_HOAN' ? 'LIEN_HOAN' : 'QUY_CLB';
+    const k = String(r.loaiQuy || 'QUY_CLB').trim().toUpperCase();
+    if (!byType[k]) byType[k] = initBucket();
     const amt = Number(r.soTien) || 0;
     const isPaid = r.trangThai === 'DA_THANH_TOAN';
-    [res[k], res.ALL].forEach(b => {
+    [byType[k], res.ALL].forEach(b => {
       b.total += amt;
       b.totalCount++;
-      if (isPaid) {
-        b.paid += amt;
-        b.paidCount++;
-      } else {
-        b.pending += amt;
-        b.pendingCount++;
-      }
+      if (isPaid) { b.paid += amt; b.paidCount++; }
+      else { b.pending += amt; b.pendingCount++; }
     });
   });
+  res.QUY_CLB = byType.QUY_CLB || initBucket();
+  res.LIEN_HOAN = byType.LIEN_HOAN || initBucket();
   return res;
 }
 
 function buildFundHeroCardsHtml(summary) {
   const pct = (paid, total) => total > 0 ? Math.round((paid / total) * 100) : 0;
   const pAll = pct(summary.ALL.paid, summary.ALL.total);
-  const pClub = pct(summary.QUY_CLB.paid, summary.QUY_CLB.total);
-  const pParty = pct(summary.LIEN_HOAN.paid, summary.LIEN_HOAN.total);
 
-  return `
+  const totalCard = `
     <div class="fund-card total">
       <div class="fund-card-head">
-        <span class="fund-card-title" style="color:var(--success);">💰 TỔNG THỰC THU TOÀN CLB</span>
+        <span class="fund-card-title" style="color:var(--success);">💰 TỔNG THỰC THU TOÀN HỆ THỐNG</span>
         <span class="badge badge-paid">${pAll}% hoàn thành</span>
       </div>
       <div class="fund-card-amount" style="color:var(--success);">${formatMoney(summary.ALL.paid)}</div>
@@ -747,35 +874,31 @@ function buildFundHeroCardsHtml(summary) {
       </div>
       <div class="progress-track"><div class="progress-fill success" style="width:${pAll}%;"></div></div>
     </div>
-
-    <div class="fund-card club">
-      <div class="fund-card-head">
-        <span class="fund-card-title" style="color:var(--club);">💼 QUỸ CÂU LẠC BỘ</span>
-        <span class="badge badge-club">${summary.QUY_CLB.campaignsCount} đợt • ${pClub}%</span>
-      </div>
-      <div class="fund-card-amount" style="color:var(--club);">${formatMoney(summary.QUY_CLB.paid)}</div>
-      <div class="fund-card-meta">
-        <span>Dự thu: <strong>${formatMoney(summary.QUY_CLB.total)}</strong></span>
-        <span>Còn thiếu: <strong style="color:var(--danger);">${formatMoney(summary.QUY_CLB.pending)}</strong></span>
-        <span>Phiếu: <strong>${summary.QUY_CLB.paidCount}/${summary.QUY_CLB.totalCount}</strong></span>
-      </div>
-      <div class="progress-track"><div class="progress-fill club" style="width:${pClub}%;"></div></div>
-    </div>
-
-    <div class="fund-card party">
-      <div class="fund-card-head">
-        <span class="fund-card-title" style="color:var(--party);">🎉 TIỀN LIÊN HOAN</span>
-        <span class="badge badge-party">${summary.LIEN_HOAN.campaignsCount} đợt • ${pParty}%</span>
-      </div>
-      <div class="fund-card-amount" style="color:var(--party);">${formatMoney(summary.LIEN_HOAN.paid)}</div>
-      <div class="fund-card-meta">
-        <span>Dự thu: <strong>${formatMoney(summary.LIEN_HOAN.total)}</strong></span>
-        <span>Còn thiếu: <strong style="color:var(--danger);">${formatMoney(summary.LIEN_HOAN.pending)}</strong></span>
-        <span>Phiếu: <strong>${summary.LIEN_HOAN.paidCount}/${summary.LIEN_HOAN.totalCount}</strong></span>
-      </div>
-      <div class="progress-track"><div class="progress-fill party" style="width:${pParty}%;"></div></div>
-    </div>
   `;
+
+  const typeCards = Object.keys(summary.BY_TYPE || {}).map(k => {
+    const b = summary.BY_TYPE[k];
+    const ft = getFundTypeInfo(k);
+    const col = getFundColorStyle(k);
+    const p = pct(b.paid, b.total);
+    return `
+      <div class="fund-card" style="border-top:4px solid ${col.bar};">
+        <div class="fund-card-head">
+          <span class="fund-card-title" style="color:${col.fg};">${esc(ft.bieuTuong)} ${esc(ft.tenLoaiQuy.toUpperCase())}</span>
+          <span class="badge" style="background:${col.bg};color:${col.fg};">${b.campaignsCount} đợt • ${p}%</span>
+        </div>
+        <div class="fund-card-amount" style="color:${col.fg};">${formatMoney(b.paid)}</div>
+        <div class="fund-card-meta">
+          <span>Dự thu: <strong>${formatMoney(b.total)}</strong></span>
+          <span>Còn thiếu: <strong style="color:var(--danger);">${formatMoney(b.pending)}</strong></span>
+          <span>Phiếu: <strong>${b.paidCount}/${b.totalCount}</strong></span>
+        </div>
+        <div class="progress-track"><div class="progress-fill" style="width:${p}%;background:${col.bar};"></div></div>
+      </div>
+    `;
+  }).join('');
+
+  return totalCard + typeCards;
 }
 
 /* ================= TAB 1: ĐỢT THU MỚI & TÍCH CHỌN TỪNG NHÓM ================= */
@@ -788,10 +911,11 @@ function renderQuickFundOverview() {
 }
 
 function onCampaignFundTypeChange() {
-  const loai = document.getElementById('campLoaiQuy').value;
-  const defaultPrice = loai === 'LIEN_HOAN'
-    ? Number(STATE.settings.GIA_LIEN_HOAN || 150000)
-    : Number(STATE.settings.GIA_QUY_CLB || 50000);
+  const loai = document.getElementById('campLoaiQuy')?.value || 'QUY_CLB';
+  const ft = getFundTypeInfo(loai);
+  const defaultPrice = ft && ft.soTienMacDinh > 0
+    ? Number(ft.soTienMacDinh)
+    : (loai === 'LIEN_HOAN' ? Number(STATE.settings.GIA_LIEN_HOAN || 150000) : Number(STATE.settings.GIA_QUY_CLB || 50000));
   document.getElementById('campSoTien').value = defaultPrice;
   renderCampaignMemberAmounts();
   updateCampaignGroupEstimate();
@@ -1254,10 +1378,11 @@ function onReceiptCampaignChange() {
 function onReceiptFundTypeChange() {
   const maDot = document.getElementById('recDotThu').value;
   if (maDot) return;
-  const loai = document.getElementById('recLoaiQuy').value;
-  document.getElementById('recSoTien').value = loai === 'LIEN_HOAN'
-    ? Number(STATE.settings.GIA_LIEN_HOAN || 150000)
-    : Number(STATE.settings.GIA_QUY_CLB || 50000);
+  const loai = document.getElementById('recLoaiQuy')?.value || 'QUY_CLB';
+  const ft = getFundTypeInfo(loai);
+  document.getElementById('recSoTien').value = ft && ft.soTienMacDinh > 0
+    ? Number(ft.soTienMacDinh)
+    : (loai === 'LIEN_HOAN' ? Number(STATE.settings.GIA_LIEN_HOAN || 150000) : Number(STATE.settings.GIA_QUY_CLB || 50000));
 }
 
 function onReceiptMemberInput() {
@@ -1604,25 +1729,22 @@ function renderStatsTab() {
         const grpCnt = (STATE.groups || []).filter(g => g.maCLB === clb.maCLB && g.trangThai === 'HOAT_DONG').length;
         const memCnt = (STATE.members || []).filter(m => m.maCLB === clb.maCLB && m.trangThai === 'DANG_HOAT_DONG').length;
         const cRecs = (STATE.receipts || []).filter(r => r.maCLB === clb.maCLB);
-        let qPaid = 0, qPend = 0, pPaid = 0, pPend = 0;
+        const byFund = {};
+        let totPaid = 0, totPend = 0;
         cRecs.forEach(r => {
+          const k = String(r.loaiQuy || 'QUY_CLB').trim().toUpperCase();
+          if (!byFund[k]) byFund[k] = { paid: 0, pending: 0 };
           const amt = Number(r.soTien) || 0;
-          if (r.loaiQuy === 'LIEN_HOAN') {
-            if (r.trangThai === 'DA_THANH_TOAN') pPaid += amt; else pPend += amt;
-          } else {
-            if (r.trangThai === 'DA_THANH_TOAN') qPaid += amt; else qPend += amt;
-          }
+          if (r.trangThai === 'DA_THANH_TOAN') { byFund[k].paid += amt; totPaid += amt; }
+          else { byFund[k].pending += amt; totPend += amt; }
         });
-        const totPaid = qPaid + pPaid;
-        const totPend = qPend + pPend;
         const totAll = totPaid + totPend;
         const pct = totAll > 0 ? Math.round((totPaid / totAll) * 100) : 0;
         return `
           <tr>
             <td><strong>${esc(clb.tenCLB)}</strong><div style="font-size:11px;color:var(--muted);">${esc(clb.maCLB)}</div></td>
             <td><strong>${grpCnt}</strong> nhóm • <strong>${memCnt}</strong> TV</td>
-            <td><span style="color:var(--club);font-weight:700;">${formatMoney(qPaid)}</span> / <span style="color:var(--danger);">${formatMoney(qPend)}</span></td>
-            <td><span style="color:var(--party);font-weight:700;">${formatMoney(pPaid)}</span> / <span style="color:var(--danger);">${formatMoney(pPend)}</span></td>
+            <td>${renderFundBreakdownHtml(byFund)}</td>
             <td style="font-weight:800;color:var(--success);">${formatMoney(totPaid)}</td>
             <td style="font-weight:700;color:${totPend > 0 ? 'var(--danger)' : 'var(--muted)'};">${formatMoney(totPend)}</td>
             <td style="min-width:120px;">
@@ -1685,53 +1807,45 @@ function renderStatsTab() {
   const memCounts = getActiveMemberCountByGroup();
   const grpStats = {};
 
-  (STATE.groups || []).forEach(g => {
+  getScopedItems(STATE.groups).forEach(g => {
     grpStats[g.maNhom] = {
       maNhom: g.maNhom, tenNhom: g.tenNhom,
-      clubPaid: 0, clubPending: 0, partyPaid: 0, partyPending: 0
+      byFund: {}, totalPaid: 0, totalPending: 0
     };
   });
 
   scopedReceipts.forEach(r => {
     const code = r.maNhom || 'KHAC';
     if (!grpStats[code]) {
-      grpStats[code] = { maNhom: code, tenNhom: groupNameByCode(code), clubPaid: 0, clubPending: 0, partyPaid: 0, partyPending: 0 };
+      grpStats[code] = { maNhom: code, tenNhom: groupNameByCode(code), byFund: {}, totalPaid: 0, totalPending: 0 };
     }
+    const k = String(r.loaiQuy || 'QUY_CLB').trim().toUpperCase();
+    if (!grpStats[code].byFund[k]) grpStats[code].byFund[k] = { paid: 0, pending: 0 };
     const amt = Number(r.soTien) || 0;
-    const isPaid = r.trangThai === 'DA_THANH_TOAN';
-    if (r.loaiQuy === 'LIEN_HOAN') {
-      if (isPaid) grpStats[code].partyPaid += amt;
-      else grpStats[code].partyPending += amt;
+    if (r.trangThai === 'DA_THANH_TOAN') {
+      grpStats[code].byFund[k].paid += amt;
+      grpStats[code].totalPaid += amt;
     } else {
-      if (isPaid) grpStats[code].clubPaid += amt;
-      else grpStats[code].clubPending += amt;
+      grpStats[code].byFund[k].pending += amt;
+      grpStats[code].totalPending += amt;
     }
   });
 
   const rows = Object.values(grpStats);
   const tbodyGrp = document.getElementById('statsByGroupBody');
   if (!rows.length) {
-    tbodyGrp.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:18px;">Chưa có dữ liệu nhóm.</td></tr>';
+    tbodyGrp.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:18px;">Chưa có dữ liệu nhóm.</td></tr>';
   } else {
     tbodyGrp.innerHTML = rows.map(g => {
-      const totalPaid = g.clubPaid + g.partyPaid;
-      const totalPend = g.clubPending + g.partyPending;
-      const grand = totalPaid + totalPend;
-      const pct = grand > 0 ? Math.round((totalPaid / grand) * 100) : 0;
+      const grand = g.totalPaid + g.totalPending;
+      const pct = grand > 0 ? Math.round((g.totalPaid / grand) * 100) : 0;
       return `
         <tr>
           <td><strong>${esc(g.tenNhom)}</strong> <span style="font-size:11px;color:var(--muted);">(${esc(g.maNhom)})</span></td>
           <td><strong>${memCounts[g.maNhom] || 0}</strong> TV</td>
-          <td>
-            <span style="color:var(--club);font-weight:700;">${formatMoney(g.clubPaid)}</span>
-            <span style="font-size:11.5px;color:var(--muted);"> / Thiếu: ${formatMoney(g.clubPending)}</span>
-          </td>
-          <td>
-            <span style="color:var(--party);font-weight:700;">${formatMoney(g.partyPaid)}</span>
-            <span style="font-size:11.5px;color:var(--muted);"> / Thiếu: ${formatMoney(g.partyPending)}</span>
-          </td>
-          <td style="font-weight:700;color:var(--success);">${formatMoney(totalPaid)}</td>
-          <td style="font-weight:700;color:${totalPend > 0 ? 'var(--danger)' : 'var(--muted)'};">${formatMoney(totalPend)}</td>
+          <td>${renderFundBreakdownHtml(g.byFund)}</td>
+          <td style="font-weight:700;color:var(--success);">${formatMoney(g.totalPaid)}</td>
+          <td style="font-weight:700;color:${g.totalPending > 0 ? 'var(--danger)' : 'var(--muted)'};">${formatMoney(g.totalPending)}</td>
           <td style="min-width:120px;">
             <div style="font-size:11.5px;font-weight:700;margin-bottom:3px;">${pct}%</div>
             <div class="progress-track"><div class="progress-fill success" style="width:${pct}%;"></div></div>
@@ -1803,9 +1917,17 @@ function computePerMemberStats(scopedReceipts, scopedMembers, campFilter) {
     addClubGroup(row, r.maCLB, r.maNhom);
     const amt = Number(r.soTien) || 0;
     const isPaid = r.trangThai === 'DA_THANH_TOAN';
+    const fk = String(r.loaiQuy || 'QUY_CLB').trim().toUpperCase();
+    if (!row.byFund) row.byFund = {};
+    if (!row.byFund[fk]) row.byFund[fk] = { paid: 0, pending: 0 };
     row.totalReceipts++;
-    if (isPaid) row.paidReceipts++;
-    if (r.loaiQuy === 'LIEN_HOAN') {
+    if (isPaid) {
+      row.paidReceipts++;
+      row.byFund[fk].paid += amt;
+    } else {
+      row.byFund[fk].pending += amt;
+    }
+    if (fk === 'LIEN_HOAN') {
       if (isPaid) row.partyPaid += amt; else row.partyPending += amt;
     } else {
       if (isPaid) row.clubPaid += amt; else row.clubPending += amt;
@@ -1813,8 +1935,9 @@ function computePerMemberStats(scopedReceipts, scopedMembers, campFilter) {
   });
 
   return Object.values(map).map(x => {
-    x.totalPaid = x.clubPaid + x.partyPaid;
-    x.totalPending = x.clubPending + x.partyPending;
+    if (!x.byFund) x.byFund = {};
+    x.totalPaid = Object.values(x.byFund).reduce((s, b) => s + b.paid, 0);
+    x.totalPending = Object.values(x.byFund).reduce((s, b) => s + b.pending, 0);
     const grand = x.totalPaid + x.totalPending;
     x.pct = grand > 0 ? Math.round((x.totalPaid / grand) * 100) : (x.totalReceipts === 0 ? 0 : 100);
     return x;
@@ -1889,14 +2012,7 @@ function renderStatsByMember() {
           `).join('')}
         </td>
         <td><strong>${x.paidReceipts}</strong> / ${x.totalReceipts} phiếu</td>
-        <td>
-          <span style="color:var(--club);font-weight:700;">${formatMoney(x.clubPaid)}</span>
-          <div style="font-size:11px;color:var(--muted);">Thiếu: ${formatMoney(x.clubPending)}</div>
-        </td>
-        <td>
-          <span style="color:var(--party);font-weight:700;">${formatMoney(x.partyPaid)}</span>
-          <div style="font-size:11px;color:var(--muted);">Thiếu: ${formatMoney(x.partyPending)}</div>
-        </td>
+        <td>${renderFundBreakdownHtml(x.byFund)}</td>
         <td style="font-weight:700;color:var(--success);white-space:nowrap;">${formatMoney(x.totalPaid)}</td>
         <td style="font-weight:700;color:${x.totalPending > 0 ? 'var(--danger)' : 'var(--muted)'};white-space:nowrap;">${formatMoney(x.totalPending)}</td>
         <td style="min-width:110px;">
@@ -1914,8 +2030,7 @@ function renderStatsByMember() {
       <tr style="background:#f1f5f9;font-weight:700;">
         <td colspan="2">TỔNG CỘNG (${filtered.length} sinh viên)</td>
         <td>${sumPaidRec} / ${sumRec} phiếu</td>
-        <td>${formatMoney(sumClubPaid)} <span style="font-size:11px;color:var(--muted);font-weight:500;">(Thiếu: ${formatMoney(sumClubPend)})</span></td>
-        <td>${formatMoney(sumPartyPaid)} <span style="font-size:11px;color:var(--muted);font-weight:500;">(Thiếu: ${formatMoney(sumPartyPend)})</span></td>
+        <td style="font-size:12px;color:var(--muted);font-weight:500;">Tổng hợp tất cả loại quỹ</td>
         <td style="color:var(--success);">${formatMoney(sumPaid)}</td>
         <td style="color:${sumPend > 0 ? 'var(--danger)' : 'var(--muted)'};">${formatMoney(sumPend)}</td>
         <td>${totalPct}%</td>
@@ -1950,8 +2065,10 @@ function exportFundStatsExcel() {
       <table>
         <thead><tr><th>Loại quỹ</th><th>Số đợt thu</th><th>Tổng dự thu (VNĐ)</th><th>Thực thu (VNĐ)</th><th>Còn thiếu (VNĐ)</th></tr></thead>
         <tbody>
-          <tr><td>Quỹ Câu Lạc Bộ</td><td>${summary.QUY_CLB.campaignsCount}</td><td style="mso-number-format:'#,##0';">${summary.QUY_CLB.total}</td><td style="mso-number-format:'#,##0';">${summary.QUY_CLB.paid}</td><td style="mso-number-format:'#,##0';">${summary.QUY_CLB.pending}</td></tr>
-          <tr><td>Tiền Liên Hoan</td><td>${summary.LIEN_HOAN.campaignsCount}</td><td style="mso-number-format:'#,##0';">${summary.LIEN_HOAN.total}</td><td style="mso-number-format:'#,##0';">${summary.LIEN_HOAN.paid}</td><td style="mso-number-format:'#,##0';">${summary.LIEN_HOAN.pending}</td></tr>
+          ${Object.keys(summary.BY_TYPE || {}).map(k => {
+            const b = summary.BY_TYPE[k];
+            return `<tr><td>${esc(fundNameByCode(k))}</td><td>${b.campaignsCount}</td><td style="mso-number-format:'#,##0';">${b.total}</td><td style="mso-number-format:'#,##0';">${b.paid}</td><td style="mso-number-format:'#,##0';">${b.pending}</td></tr>`;
+          }).join('')}
           <tr style="font-weight:bold;background:#f1f5f9;"><td>TỔNG CỘNG</td><td>${summary.ALL.campaignsCount}</td><td style="mso-number-format:'#,##0';">${summary.ALL.total}</td><td style="mso-number-format:'#,##0';">${summary.ALL.paid}</td><td style="mso-number-format:'#,##0';">${summary.ALL.pending}</td></tr>
         </tbody>
       </table>
@@ -2006,6 +2123,111 @@ function exportReceiptsCsv() {
 }
 
 /* ================= TAB 4: NHÓM & THÀNH VIÊN CLB ================= */
+
+function renderFundTypesTable() {
+  const tbody = document.getElementById('fundTypesTableBody');
+  if (!tbody) return;
+  const canEdit = STATE.user && ['admin', 'thu_quy'].includes(STATE.user.vaiTro);
+  const list = getFundTypesListSafe();
+  if (!list.length) {
+    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:16px;">Chưa có loại quỹ nào.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = list.map(ft => `
+    <tr>
+      <td><strong>${esc(ft.maLoaiQuy)}</strong></td>
+      <td>${fundBadgeHtml(ft.maLoaiQuy)}</td>
+      <td style="font-weight:700;color:var(--primary);">${formatMoney(ft.soTienMacDinh)}</td>
+      <td><code>${esc(ft.tienToMaPhieu || 'PT')}</code></td>
+      <td style="font-size:12px;color:var(--muted);">${esc(ft.moTa || '-')}</td>
+      <td><span class="badge ${ft.trangThai === 'TAM_NGUNG' ? 'badge-unpaid' : 'badge-paid'}">${ft.trangThai === 'TAM_NGUNG' ? 'Tạm ngưng' : 'Đang sử dụng'}</span></td>
+      <td style="white-space:nowrap;">
+        ${canEdit ? `<button type="button" class="btn btn-outline btn-sm" onclick="editFundType('${esc(ft.maLoaiQuy)}')">Sửa</button> ` : ''}
+        ${canEdit ? `<button type="button" class="btn btn-danger btn-sm" onclick="removeFundType('${esc(ft.maLoaiQuy)}')">Xóa</button>` : ''}
+      </td>
+    </tr>
+  `).join('');
+}
+
+function openFundTypeModal() {
+  document.getElementById('fundTypeModalTitle').textContent = 'Thêm Loại Quỹ Thu Mới';
+  document.getElementById('ftMaLoaiQuy').value = '';
+  document.getElementById('ftMaLoaiQuy').readOnly = false;
+  document.getElementById('ftTenLoaiQuy').value = '';
+  document.getElementById('ftBieuTuong').value = '💰';
+  document.getElementById('ftSoTienMacDinh').value = 50000;
+  document.getElementById('ftTienToMaPhieu').value = '';
+  document.getElementById('ftMoTa').value = '';
+  document.getElementById('ftTrangThai').value = 'HOAT_DONG';
+  document.getElementById('fundTypeModal').classList.add('show');
+}
+
+function editFundType(maLoaiQuy) {
+  const ft = _FUND_TYPE_MAP.get(maLoaiQuy);
+  if (!ft) return;
+  document.getElementById('fundTypeModalTitle').textContent = 'Cập nhật Loại Quỹ: ' + ft.tenLoaiQuy;
+  document.getElementById('ftMaLoaiQuy').value = ft.maLoaiQuy;
+  document.getElementById('ftMaLoaiQuy').readOnly = true;
+  document.getElementById('ftTenLoaiQuy').value = ft.tenLoaiQuy;
+  document.getElementById('ftBieuTuong').value = ft.bieuTuong || '💰';
+  document.getElementById('ftSoTienMacDinh').value = Number(ft.soTienMacDinh) || 0;
+  document.getElementById('ftTienToMaPhieu').value = ft.tienToMaPhieu || '';
+  document.getElementById('ftMoTa').value = ft.moTa || '';
+  document.getElementById('ftTrangThai').value = ft.trangThai || 'HOAT_DONG';
+  document.getElementById('fundTypeModal').classList.add('show');
+}
+
+async function submitFundTypeModal() {
+  const tenLoaiQuy = document.getElementById('ftTenLoaiQuy').value.trim();
+  if (!tenLoaiQuy) return showToast('Vui lòng nhập Tên loại quỹ thu.');
+  const btn = document.getElementById('btnSaveFundTypeModal');
+  if (btn) btn.disabled = true;
+  try {
+    const res = await apiCall('saveFundType', {
+      maLoaiQuy: document.getElementById('ftMaLoaiQuy').value.trim(),
+      tenLoaiQuy,
+      bieuTuong: document.getElementById('ftBieuTuong').value.trim() || '💰',
+      soTienMacDinh: Number(document.getElementById('ftSoTienMacDinh').value || 0),
+      tienToMaPhieu: document.getElementById('ftTienToMaPhieu').value.trim(),
+      moTa: document.getElementById('ftMoTa').value.trim(),
+      trangThai: document.getElementById('ftTrangThai').value
+    });
+    showToast(res.message);
+    if (res.ok) {
+      STATE.fundTypes = res.fundTypes;
+      rebuildFastIndexes();
+      rebuildDropdownsAndDatalists();
+      if (res.maLoaiQuy) {
+        const campSel = document.getElementById('campLoaiQuy');
+        if (campSel && Array.from(campSel.options).some(o => o.value === res.maLoaiQuy)) {
+          campSel.value = res.maLoaiQuy;
+          onCampaignFundTypeChange();
+        }
+      }
+      closeModal('fundTypeModal');
+      markAllTabsDirty();
+      renderTabIfDirty(_ACTIVE_TAB_ID || 'tabMembers');
+    }
+  } catch (err) {
+    showToast('Lỗi lưu loại quỹ: ' + (err.message || err));
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function removeFundType(maLoaiQuy) {
+  const ok = await openConfirmModal(`Xóa loại quỹ "${fundNameByCode(maLoaiQuy)}" (${maLoaiQuy})?`);
+  if (!ok) return;
+  const res = await apiCall('deleteFundType', { maLoaiQuy });
+  showToast(res.message);
+  if (res.ok) {
+    STATE.fundTypes = res.fundTypes;
+    rebuildFastIndexes();
+    rebuildDropdownsAndDatalists();
+    markAllTabsDirty();
+    renderTabIfDirty(_ACTIVE_TAB_ID || 'tabMembers');
+  }
+}
 
 function renderClubsTable() {
   const tbody = document.getElementById('clubsTableBody');
@@ -2484,27 +2706,28 @@ function renderPaymentHistory() {
       actors.map(a => `<option value="${esc(a)}" ${a === prev ? 'selected' : ''}>${esc(a)}</option>`).join('');
   }
 
-  let sumAll = 0, sumClub = 0, sumParty = 0;
+  let sumAll = 0;
+  const histByFund = {};
   list.forEach(x => {
     const amt = Number(x.soTien) || 0;
+    const k = String(x.loaiQuy || 'QUY_CLB').trim().toUpperCase();
     sumAll += amt;
-    if (x.loaiQuy === 'LIEN_HOAN') sumParty += amt;
-    else sumClub += amt;
+    histByFund[k] = (histByFund[k] || 0) + amt;
   });
-
+  const histKeys = Array.from(new Set(getFundTypesListSafe().filter(ft => ft.trangThai !== 'TAM_NGUNG').map(ft => ft.maLoaiQuy).concat(Object.keys(histByFund))));
   document.getElementById('payHistStatsGrid').innerHTML = `
     <div class="fund-card total">
       <div class="fund-card-head"><span class="fund-card-title" style="color:var(--success);">TỔNG ĐÃ GẠCH NỢ</span><span class="badge badge-paid">${list.length} lượt</span></div>
       <div class="fund-card-amount" style="color:var(--success);">${formatMoney(sumAll)}</div>
     </div>
-    <div class="fund-card club">
-      <div class="fund-card-head"><span class="fund-card-title" style="color:var(--club);">💼 QUỸ CLB ĐÃ THU</span></div>
-      <div class="fund-card-amount" style="color:var(--club);">${formatMoney(sumClub)}</div>
-    </div>
-    <div class="fund-card party">
-      <div class="fund-card-head"><span class="fund-card-title" style="color:var(--party);">🎉 LIÊN HOAN ĐÃ THU</span></div>
-      <div class="fund-card-amount" style="color:var(--party);">${formatMoney(sumParty)}</div>
-    </div>
+    ${histKeys.map(k => {
+      const ft = getFundTypeInfo(k);
+      const col = getFundColorStyle(k);
+      return `<div class="fund-card" style="border-top:4px solid ${col.bar};">
+        <div class="fund-card-head"><span class="fund-card-title" style="color:${col.fg};">${esc(ft.bieuTuong)} ${esc(ft.tenLoaiQuy.toUpperCase())}</span></div>
+        <div class="fund-card-amount" style="color:${col.fg};">${formatMoney(histByFund[k] || 0)}</div>
+      </div>`;
+    }).join('')}
   `;
 
   const q = (document.getElementById('filterPayHistSearch')?.value || '').trim().toLowerCase();
@@ -2731,6 +2954,32 @@ async function testBankOpenApiConnectionUi() {
   showToast(res.message);
 }
 
+async function installAutoSyncTriggerUi() {
+  try {
+    const res = await apiCall('installAutoSyncTrigger', {});
+    showToast(res.message);
+    if (res.ok) {
+      STATE.autoSyncTriggerActive = true;
+      updateAutoSyncBadgeUi();
+    }
+  } catch (err) {
+    showToast('Lỗi bật tự động đồng bộ: ' + (err.message || err));
+  }
+}
+
+async function removeAutoSyncTriggerUi() {
+  try {
+    const res = await apiCall('removeAutoSyncTrigger', {});
+    showToast(res.message);
+    if (res.ok) {
+      STATE.autoSyncTriggerActive = false;
+      updateAutoSyncBadgeUi();
+    }
+  } catch (err) {
+    showToast('Lỗi tắt lịch đồng bộ: ' + (err.message || err));
+  }
+}
+
 async function saveAppSettings() {
   const payload = {};
   SETTING_KEYS.forEach(k => {
@@ -2745,8 +2994,10 @@ async function saveAppSettings() {
   if (res.ok) {
     STATE.settings = res.settings;
     if (res.bankOpenApiMeta) STATE.bankOpenApiMeta = res.bankOpenApiMeta;
+    if (res.autoSyncTriggerActive !== undefined) STATE.autoSyncTriggerActive = Boolean(res.autoSyncTriggerActive);
     applyRoleUI();
     populateSettingsForm();
+    updateAutoSyncBadgeUi();
   }
 }
 
