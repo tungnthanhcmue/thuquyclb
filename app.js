@@ -962,7 +962,9 @@ function renderCampaignGroupPicker() {
 }
 
 let CAMP_CUSTOM_AMOUNTS = {};
+let CAMP_EXCLUDED_MEMBERS = new Set();
 let GEN_MODAL_CUSTOM_AMOUNTS = {};
+let GEN_MODAL_EXCLUDED_MEMBERS = new Set();
 
 function onCampGroupCheckToggle(cb) {
   const card = cb.closest('.group-check-card');
@@ -991,6 +993,23 @@ function getSelectedCampActiveMembers() {
   );
 }
 
+function updateCampMemberSummaryBadge(activeMembers, unitPrice) {
+  const included = activeMembers.filter(m => !CAMP_EXCLUDED_MEMBERS.has((m.maTV || '').toUpperCase()));
+  const excludedCnt = activeMembers.length - included.length;
+  const customCnt = included.filter(m => {
+    const k = (m.maTV || '').toUpperCase();
+    return CAMP_CUSTOM_AMOUNTS[k] !== undefined && CAMP_CUSTOM_AMOUNTS[k] !== unitPrice;
+  }).length;
+  const badge = document.getElementById('campCustomAmtBadge');
+  if (badge) {
+    const parts = [`${included.length}/${activeMembers.length} TV thu`];
+    if (excludedCnt > 0) parts.push(`${excludedCnt} TV vắng`);
+    if (customCnt > 0) parts.push(`${customCnt} mức riêng`);
+    badge.textContent = parts.join(' • ');
+    badge.className = (excludedCnt > 0 || customCnt > 0) ? 'badge badge-party' : 'badge badge-paid';
+  }
+}
+
 function renderCampaignMemberAmounts() {
   const tbody = document.getElementById('campMemberAmountsList');
   if (!tbody) return;
@@ -998,15 +1017,7 @@ function renderCampaignMemberAmounts() {
   const q = (document.getElementById('campMemberAmountFilter')?.value || '').trim().toLowerCase();
   const activeMembers = getSelectedCampActiveMembers();
 
-  const customCnt = activeMembers.filter(m => {
-    const key = (m.maTV || '').toUpperCase();
-    return CAMP_CUSTOM_AMOUNTS[key] !== undefined && CAMP_CUSTOM_AMOUNTS[key] !== unitPrice;
-  }).length;
-  const badge = document.getElementById('campCustomAmtBadge');
-  if (badge) {
-    badge.textContent = customCnt > 0 ? `Đã tùy chỉnh ${customCnt} TV` : 'Đang dùng mức mặc định';
-    badge.className = customCnt > 0 ? 'badge badge-party' : 'badge badge-group';
-  }
+  updateCampMemberSummaryBadge(activeMembers, unitPrice);
 
   const filtered = activeMembers.filter(m => {
     if (!q) return true;
@@ -1015,27 +1026,52 @@ function renderCampaignMemberAmounts() {
   });
 
   if (!filtered.length) {
-    tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:12px;">Không có thành viên nào thuộc các nhóm đã chọn.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:12px;">Không có thành viên nào thuộc các nhóm đã chọn.</td></tr>';
     return;
   }
 
   tbody.innerHTML = filtered.map(m => {
     const key = (m.maTV || '').toUpperCase();
+    const isExcluded = CAMP_EXCLUDED_MEMBERS.has(key);
     const val = CAMP_CUSTOM_AMOUNTS[key] !== undefined ? CAMP_CUSTOM_AMOUNTS[key] : unitPrice;
-    const isCustom = CAMP_CUSTOM_AMOUNTS[key] !== undefined && CAMP_CUSTOM_AMOUNTS[key] !== unitPrice;
+    const isCustom = !isExcluded && CAMP_CUSTOM_AMOUNTS[key] !== undefined && CAMP_CUSTOM_AMOUNTS[key] !== unitPrice;
+    const rowStyle = isExcluded
+      ? 'background:#fef2f2;opacity:0.6;'
+      : (isCustom ? 'background:#fffbeb;' : '');
     return `
-      <tr style="${isCustom ? 'background:#fffbeb;' : ''}">
-        <td><strong>${esc(m.maTV)}</strong></td>
-        <td>${esc(m.hoTen)}</td>
+      <tr style="${rowStyle}">
+        <td style="${isExcluded ? 'text-decoration:line-through;' : ''}"><strong>${esc(m.maTV)}</strong></td>
+        <td style="${isExcluded ? 'text-decoration:line-through;' : ''}">
+          ${esc(m.hoTen)}
+          ${isExcluded ? '<span class="badge badge-unpaid" style="margin-left:4px;font-size:10.5px;">Vắng</span>' : ''}
+        </td>
         <td><span class="badge badge-group">${esc(groupNameByCode(m.maNhom, m.maCLB))}</span></td>
         <td>
-          <input type="number" class="form-control" min="0" step="1000" value="${val}"
+          <input type="number" class="form-control" min="0" step="1000" value="${val}" ${isExcluded ? 'disabled' : ''}
             style="padding:5px 8px;font-weight:${isCustom ? '700' : '500'};border-color:${isCustom ? '#d97706' : ''};"
             oninput="onCampMemberAmountInput('${esc(key)}', this.value)">
+        </td>
+        <td style="text-align:center;">
+          ${isExcluded
+            ? `<button type="button" class="btn btn-teal btn-sm" onclick="toggleCampExcludeMember('${esc(key)}')">↺ Thu lại</button>`
+            : `<button type="button" class="btn btn-danger btn-sm" onclick="toggleCampExcludeMember('${esc(key)}')" title="Xóa thành viên này khỏi đợt thu (vắng mặt)">✕ Xóa</button>`}
         </td>
       </tr>
     `;
   }).join('');
+}
+
+function toggleCampExcludeMember(maTVKey) {
+  if (CAMP_EXCLUDED_MEMBERS.has(maTVKey)) CAMP_EXCLUDED_MEMBERS.delete(maTVKey);
+  else CAMP_EXCLUDED_MEMBERS.add(maTVKey);
+  renderCampaignMemberAmounts();
+  updateCampaignGroupEstimate();
+}
+
+function restoreAllCampExcludedMembers() {
+  CAMP_EXCLUDED_MEMBERS.clear();
+  renderCampaignMemberAmounts();
+  updateCampaignGroupEstimate();
 }
 
 function onCampMemberAmountInput(maTVKey, rawVal) {
@@ -1046,16 +1082,7 @@ function onCampMemberAmountInput(maTVKey, rawVal) {
   } else {
     delete CAMP_CUSTOM_AMOUNTS[maTVKey];
   }
-  const activeMembers = getSelectedCampActiveMembers();
-  const customCnt = activeMembers.filter(m => {
-    const k = (m.maTV || '').toUpperCase();
-    return CAMP_CUSTOM_AMOUNTS[k] !== undefined && CAMP_CUSTOM_AMOUNTS[k] !== unitPrice;
-  }).length;
-  const badge = document.getElementById('campCustomAmtBadge');
-  if (badge) {
-    badge.textContent = customCnt > 0 ? `Đã tùy chỉnh ${customCnt} TV` : 'Đang dùng mức mặc định';
-    badge.className = customCnt > 0 ? 'badge badge-party' : 'badge badge-group';
-  }
+  updateCampMemberSummaryBadge(getSelectedCampActiveMembers(), unitPrice);
   updateCampaignGroupEstimate();
 }
 
@@ -1071,15 +1098,22 @@ function updateCampaignGroupEstimate() {
   const activeMembers = getSelectedCampActiveMembers();
   let totalEst = 0;
   let customCnt = 0;
+  let includedCnt = 0;
+  let excludedCnt = 0;
   activeMembers.forEach(m => {
     const key = (m.maTV || '').toUpperCase();
+    if (CAMP_EXCLUDED_MEMBERS.has(key)) {
+      excludedCnt++;
+      return;
+    }
+    includedCnt++;
     const amt = CAMP_CUSTOM_AMOUNTS[key] !== undefined ? CAMP_CUSTOM_AMOUNTS[key] : unitPrice;
     if (CAMP_CUSTOM_AMOUNTS[key] !== undefined && CAMP_CUSTOM_AMOUNTS[key] !== unitPrice) customCnt++;
     totalEst += amt;
   });
   const el = document.getElementById('campEstimateSummary');
   if (el) {
-    el.innerHTML = `Đã tích chọn: <strong>${grpCount}</strong> nhóm • <strong>${activeMembers.length}</strong> thành viên đang hoạt động${customCnt ? ` (<strong>${customCnt}</strong> mức thu riêng)` : ''} • Dự thu: <strong style="color:var(--success);">${formatMoney(totalEst)}</strong>`;
+    el.innerHTML = `Đã tích chọn: <strong>${grpCount}</strong> nhóm • <strong>${includedCnt}</strong> thành viên lập phiếu${excludedCnt ? ` (<span style="color:var(--danger);">loại ${excludedCnt} TV vắng</span>)` : ''}${customCnt ? ` • <strong>${customCnt}</strong> mức thu riêng` : ''} • Dự thu: <strong style="color:var(--success);">${formatMoney(totalEst)}</strong>`;
   }
 }
 
@@ -1091,6 +1125,7 @@ function resetCampaignForm() {
   const autoMailEl = document.getElementById('campAutoSendEmail');
   if (autoMailEl) autoMailEl.checked = true;
   CAMP_CUSTOM_AMOUNTS = {};
+  CAMP_EXCLUDED_MEMBERS.clear();
   onCampaignFundTypeChange();
   toggleAllCampGroups(true);
 }
@@ -1122,9 +1157,10 @@ async function submitCreateCampaign() {
   const btn = document.getElementById('btnCreateCampaign');
   btn.disabled = true;
   try {
+    const excludedMaTVs = Array.from(CAMP_EXCLUDED_MEMBERS);
     const res = await apiCall('createCampaign', {
       maCLB, loaiQuy, tenDot, soTienMacDinh, nhomApDung, hanDong, moTa,
-      autoGenerateReceipts, autoSendEmail, customMemberAmounts
+      autoGenerateReceipts, autoSendEmail, customMemberAmounts, excludedMaTVs
     });
     showToast(res.message);
     if (res.ok) {
@@ -1223,6 +1259,7 @@ function openGenGroupReceiptsModal(maDot) {
   const c = _CAMPAIGN_MAP.get(maDot);
   if (!c) return;
   GEN_MODAL_CUSTOM_AMOUNTS = {};
+  GEN_MODAL_EXCLUDED_MEMBERS.clear();
   document.getElementById('genModalMaDot').value = maDot;
   document.getElementById('genModalTitle').textContent = `Sinh bổ sung phiếu thu — ${c.tenDot} (${maDot})`;
   document.getElementById('genModalSoTien').value = c.soTienMacDinh;
@@ -1267,18 +1304,24 @@ function renderGenModalMemberAmounts() {
   );
 
   if (!pendingMembers.length) {
-    tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:10px;">Tất cả thành viên thuộc các nhóm đã chọn đều đã có phiếu thu.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:10px;">Tất cả thành viên thuộc các nhóm đã chọn đều đã có phiếu thu.</td></tr>';
     return;
   }
   tbody.innerHTML = pendingMembers.map(m => {
     const key = (m.maTV || '').toUpperCase();
+    const isExcluded = GEN_MODAL_EXCLUDED_MEMBERS.has(key);
     const val = GEN_MODAL_CUSTOM_AMOUNTS[key] !== undefined ? GEN_MODAL_CUSTOM_AMOUNTS[key] : unitPrice;
     return `
-      <tr>
-        <td><strong>${esc(m.maTV)}</strong></td>
-        <td>${esc(m.hoTen)}</td>
+      <tr style="${isExcluded ? 'background:#fef2f2;opacity:0.6;' : ''}">
+        <td style="${isExcluded ? 'text-decoration:line-through;' : ''}"><strong>${esc(m.maTV)}</strong></td>
+        <td style="${isExcluded ? 'text-decoration:line-through;' : ''}">${esc(m.hoTen)}${isExcluded ? ' <span class="badge badge-unpaid" style="font-size:10px;">Vắng</span>' : ''}</td>
         <td><span class="badge badge-group">${esc(groupNameByCode(m.maNhom, c.maCLB))}</span></td>
-        <td><input type="number" class="form-control" min="0" step="1000" value="${val}" style="padding:4px 8px;" oninput="onGenModalMemberAmountInput('${esc(key)}', this.value)"></td>
+        <td><input type="number" class="form-control" min="0" step="1000" value="${val}" ${isExcluded ? 'disabled' : ''} style="padding:4px 8px;" oninput="onGenModalMemberAmountInput('${esc(key)}', this.value)"></td>
+        <td style="text-align:center;">
+          ${isExcluded
+            ? `<button type="button" class="btn btn-teal btn-sm" onclick="toggleGenModalExcludeMember('${esc(key)}')">↺ Thu lại</button>`
+            : `<button type="button" class="btn btn-danger btn-sm" onclick="toggleGenModalExcludeMember('${esc(key)}')">✕ Xóa</button>`}
+        </td>
       </tr>
     `;
   }).join('');
@@ -1288,6 +1331,12 @@ function onGenModalMemberAmountInput(maTVKey, rawVal) {
   const val = Math.max(0, Math.round(Number(rawVal) || 0));
   if (val > 0) GEN_MODAL_CUSTOM_AMOUNTS[maTVKey] = val;
   else delete GEN_MODAL_CUSTOM_AMOUNTS[maTVKey];
+}
+
+function toggleGenModalExcludeMember(maTVKey) {
+  if (GEN_MODAL_EXCLUDED_MEMBERS.has(maTVKey)) GEN_MODAL_EXCLUDED_MEMBERS.delete(maTVKey);
+  else GEN_MODAL_EXCLUDED_MEMBERS.add(maTVKey);
+  renderGenModalMemberAmounts();
 }
 
 function toggleAllGenModalGroups(checked) {
@@ -1307,7 +1356,9 @@ async function submitGenerateGroupReceipts() {
 
   try {
     const res = await apiCall('generateCampaignReceipts', {
-      maDot, soTien, nhomApDung, autoSendEmail, customMemberAmounts: GEN_MODAL_CUSTOM_AMOUNTS
+      maDot, soTien, nhomApDung, autoSendEmail,
+      customMemberAmounts: GEN_MODAL_CUSTOM_AMOUNTS,
+      excludedMaTVs: Array.from(GEN_MODAL_EXCLUDED_MEMBERS)
     });
     showToast(res.message);
     if (res.ok) {

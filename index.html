@@ -150,24 +150,28 @@
             <div class="group-picker-grid" id="campGroupPickerGrid"></div>
           </div>
 
-          <!-- Tùy chỉnh số tiền riêng cho từng thành viên trong nhóm -->
-          <details id="campMemberAmountsWrap" style="margin-top:10px;background:#f8fafc;border:1px solid var(--border);border-radius:10px;padding:10px 14px;">
+          <!-- Danh sách thành viên tạo phiếu: tùy chỉnh số tiền & xóa lẻ thành viên vắng -->
+          <details id="campMemberAmountsWrap" open style="margin-top:10px;background:#f8fafc;border:1px solid var(--border);border-radius:10px;padding:10px 14px;">
             <summary style="cursor:pointer;font-weight:700;font-size:13px;color:var(--primary);display:flex;align-items:center;justify-content:space-between;gap:8px;list-style:none;">
-              <span>💰 Tùy chỉnh số tiền thu riêng cho từng thành viên trong nhóm (tùy chọn)</span>
+              <span>👥 Danh sách thành viên sẽ lập phiếu (Tùy chỉnh số tiền &amp; loại bỏ TV vắng)</span>
               <span id="campCustomAmtBadge" class="badge badge-group">Đang dùng mức mặc định</span>
             </summary>
             <div style="margin-top:10px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
               <input type="text" id="campMemberAmountFilter" class="form-control" style="max-width:260px;" placeholder="Tìm MSSV, họ tên hoặc nhóm..." oninput="renderCampaignMemberAmounts()">
-              <button type="button" class="btn btn-outline btn-sm" onclick="resetCampCustomAmounts()">↺ Đặt lại tất cả về mức mặc định</button>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button type="button" class="btn btn-outline btn-sm" onclick="restoreAllCampExcludedMembers()">↺ Khôi phục TV vắng</button>
+                <button type="button" class="btn btn-outline btn-sm" onclick="resetCampCustomAmounts()">↺ Đặt lại mức thu mặc định</button>
+              </div>
             </div>
-            <div class="table-wrap" style="max-height:240px;overflow-y:auto;margin-top:8px;">
+            <div class="table-wrap" style="max-height:260px;overflow-y:auto;margin-top:8px;">
               <table>
                 <thead>
                   <tr>
                     <th>MSSV / Mã TV</th>
                     <th>Họ và tên</th>
                     <th>Nhóm</th>
-                    <th style="width:170px;">Số tiền thu (VNĐ)</th>
+                    <th style="width:160px;">Số tiền thu (VNĐ)</th>
+                    <th style="width:115px;text-align:center;">Loại trừ (Vắng)</th>
                   </tr>
                 </thead>
                 <tbody id="campMemberAmountsList"></tbody>
@@ -922,12 +926,12 @@
         </div>
         <div class="group-picker-grid" id="genModalGroupGrid"></div>
       </div>
-      <details id="genModalMemberAmountsWrap" style="margin:10px 0;background:#f8fafc;border:1px solid var(--border);border-radius:8px;padding:8px 12px;">
-        <summary style="cursor:pointer;font-weight:700;font-size:12.5px;color:var(--primary);">💰 Tùy chỉnh số tiền riêng cho từng thành viên (nếu khác mức mặc định)</summary>
-        <div class="table-wrap" style="max-height:190px;overflow-y:auto;margin-top:8px;">
+      <details id="genModalMemberAmountsWrap" open style="margin:10px 0;background:#f8fafc;border:1px solid var(--border);border-radius:8px;padding:8px 12px;">
+        <summary style="cursor:pointer;font-weight:700;font-size:12.5px;color:var(--primary);">👥 Danh sách thành viên sẽ tạo phiếu (Tùy chỉnh số tiền &amp; xóa lẻ TV vắng)</summary>
+        <div class="table-wrap" style="max-height:210px;overflow-y:auto;margin-top:8px;">
           <table>
             <thead>
-              <tr><th>MSSV</th><th>Họ tên</th><th>Nhóm</th><th style="width:150px;">Số tiền (VNĐ)</th></tr>
+              <tr><th>MSSV</th><th>Họ tên</th><th>Nhóm</th><th style="width:140px;">Số tiền (VNĐ)</th><th style="width:105px;text-align:center;">Loại (Vắng)</th></tr>
             </thead>
             <tbody id="genModalMemberAmountsList"></tbody>
           </table>
